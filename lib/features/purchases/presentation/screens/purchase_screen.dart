@@ -422,6 +422,7 @@ class _PurchaseScreenState extends State<PurchaseScreen> {
                                   controller: _amountCtrl,
                                   enabled: widget.product.isOpenAmount &&
                                       !state.isSubmitting,
+                                  maxLength: 10,
                                   keyboardType:
                                       const TextInputType.numberWithOptions(
                                     decimal: true,
@@ -433,6 +434,7 @@ class _PurchaseScreenState extends State<PurchaseScreen> {
                                     labelText: widget.product.isOpenAmount
                                         ? 'Monto a pagar (MXN) *'
                                         : 'Precio fijo del producto (MXN)',
+                                    counterText: '',
                                     prefixIcon:
                                         const Icon(Icons.attach_money_rounded),
                                   ),
@@ -446,11 +448,13 @@ class _PurchaseScreenState extends State<PurchaseScreen> {
                                   controller: _pinCtrl,
                                   enabled: !state.isSubmitting,
                                   obscureText: _obscurePin,
+                                  maxLength: 30,
                                   inputFormatters: const [
                                     NoSpacesInputFormatter(),
                                   ],
                                   decoration: InputDecoration(
                                     labelText: 'NIP transaccional o contraseña *',
+                                    counterText: '',
                                     prefixIcon:
                                         const Icon(Icons.lock_outline_rounded),
                                     suffixIcon: IconButton(

@@ -449,9 +449,11 @@ class _SecurityPinScreenState extends State<SecurityPinScreen> {
               TextFormField(
                 controller: _passwordCtrl,
                 obscureText: _obscurePassword,
+                maxLength: 30,
                 inputFormatters: const [NoSpacesInputFormatter()],
                 decoration: InputDecoration(
                   labelText: 'Contraseña de acceso *',
+                  counterText: '',
                   prefixIcon: const Icon(Icons.lock_outline_rounded),
                   suffixIcon: IconButton(
                     tooltip: _obscurePassword ? 'Mostrar' : 'Ocultar',

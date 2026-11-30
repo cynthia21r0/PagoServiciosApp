@@ -328,6 +328,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
                       TextField(
                         controller: _searchCtrl,
                         autocorrect: false,
+                        maxLength: 30,
                         inputFormatters: const [
                           NoLeadingWhitespaceInputFormatter(),
                         ],
@@ -335,6 +336,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
                             context.read<CatalogCubit>().updateSearch(v),
                         decoration: InputDecoration(
                           hintText: 'Buscar servicio o producto (ej. Telcel, CFE)...',
+                          counterText: '',
                           prefixIcon: const Icon(Icons.search_rounded),
                           suffixIcon: state.searchQuery.isNotEmpty
                               ? IconButton(

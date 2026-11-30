@@ -161,6 +161,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
                       TextField(
                         controller: _searchCtrl,
                         autocorrect: false,
+                        maxLength: 30,
                         inputFormatters: const [
                           NoLeadingWhitespaceInputFormatter(),
                         ],
@@ -168,6 +169,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
                             context.read<HistoryCubit>().setSearchQuery(v),
                         decoration: InputDecoration(
                           hintText: 'Buscar por producto, folio o motivo...',
+                          counterText: '',
                           prefixIcon: const Icon(Icons.search_rounded),
                           suffixIcon: state.searchQuery.isNotEmpty
                               ? IconButton(

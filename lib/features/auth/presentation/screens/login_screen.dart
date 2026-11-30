@@ -143,6 +143,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                 key: const Key('login_email_field'),
                                 controller: _emailCtrl,
                                 autocorrect: false,
+                                maxLength: 50,
                                 keyboardType: TextInputType.emailAddress,
                                 autofillHints: const [AutofillHints.email],
                                 textInputAction: TextInputAction.next,
@@ -150,6 +151,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                 decoration: const InputDecoration(
                                   labelText: 'Correo electrónico *',
                                   hintText: 'usuario@correo.com',
+                                  counterText: '',
                                   prefixIcon: Icon(Icons.email_outlined),
                                 ),
                                 validator: BackendValidators.validateEmail,
@@ -159,6 +161,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                 key: const Key('login_password_field'),
                                 controller: _passwordCtrl,
                                 obscureText: _obscurePassword,
+                                maxLength: 30,
                                 autofillHints: const [AutofillHints.password],
                                 textInputAction: TextInputAction.done,
                                 inputFormatters: const [NoSpacesInputFormatter()],
@@ -166,6 +169,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                 decoration: InputDecoration(
                                   labelText: 'Contraseña *',
                                   hintText: 'Ingresa tu contraseña',
+                                  counterText: '',
                                   prefixIcon: const Icon(Icons.lock_outline_rounded),
                                   suffixIcon: IconButton(
                                     tooltip: _obscurePassword

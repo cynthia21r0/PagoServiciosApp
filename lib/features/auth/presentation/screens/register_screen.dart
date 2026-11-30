@@ -217,21 +217,22 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
   List<String> _pendingFields() {
     final missing = <String>[];
-    if (BackendValidators.validateLettersOnlyText(_nombreCtrl.text, 'Primer nombre') != null) {
+    if (BackendValidators.validateLettersOnlyText(_nombreCtrl.text, 'Primer nombre', max: 30) != null) {
       missing.add('Primer nombre');
     }
     if (BackendValidators.validateLettersOnlyText(
           _segundoNombreCtrl.text,
           'Segundo nombre',
           required: false,
+          max: 30,
         ) !=
         null) {
       missing.add('Segundo nombre');
     }
-    if (BackendValidators.validateLettersOnlyText(_paternoCtrl.text, 'Apellido paterno') != null) {
+    if (BackendValidators.validateLettersOnlyText(_paternoCtrl.text, 'Apellido paterno', max: 30) != null) {
       missing.add('Apellido paterno');
     }
-    if (BackendValidators.validateLettersOnlyText(_maternoCtrl.text, 'Apellido materno') != null) {
+    if (BackendValidators.validateLettersOnlyText(_maternoCtrl.text, 'Apellido materno', max: 30) != null) {
       missing.add('Apellido materno');
     }
     if (BackendValidators.validateBirthDate(_birthDate) != null) {
@@ -246,7 +247,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
     if (BackendValidators.validateLettersOnlyText(
           _ocupacionCtrl.text,
           'Ocupación',
-          max: 80,
+          max: 30,
         ) !=
         null) {
       missing.add('Ocupación');
@@ -257,21 +258,21 @@ class _RegisterScreenState extends State<RegisterScreen> {
     if (BackendValidators.validatePostalCode(_cpCtrl.text) != null) {
       missing.add('Código postal (5 dígitos)');
     }
-    if (BackendValidators.validateLettersOnlyText(_paisCtrl.text, 'País', max: 60) != null) {
+    if (BackendValidators.validateLettersOnlyText(_paisCtrl.text, 'País', max: 30) != null) {
       missing.add('País');
     }
     if (BackendValidators.validateLettersOnlyText(
           _municipioCtrl.text,
           'Municipio / Alcaldía',
-          max: 100,
+          max: 40,
         ) !=
         null) {
       missing.add('Municipio / Alcaldía');
     }
-    if (BackendValidators.validateRequiredText(_coloniaCtrl.text, 'Colonia', max: 100) != null) {
+    if (BackendValidators.validateRequiredText(_coloniaCtrl.text, 'Colonia', max: 40) != null) {
       missing.add('Colonia');
     }
-    if (BackendValidators.validateRequiredText(_calleCtrl.text, 'Calle', max: 100) != null) {
+    if (BackendValidators.validateRequiredText(_calleCtrl.text, 'Calle', max: 40) != null) {
       missing.add('Calle');
     }
     if (BackendValidators.validateExteriorNumber(_numExtCtrl.text) != null) {
@@ -430,6 +431,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                             TextFormField(
                               controller: _nombreCtrl,
                               autocorrect: false,
+                              maxLength: 30,
                               textCapitalization: TextCapitalization.words,
                               inputFormatters: [
                                 TitleCaseTextInputFormatter(allowNumbers: false),
@@ -437,16 +439,19 @@ class _RegisterScreenState extends State<RegisterScreen> {
                               decoration: const InputDecoration(
                                 labelText: 'Primer nombre *',
                                 hintText: 'Ej. María',
+                                counterText: '',
                               ),
                               validator: (v) =>
                                   BackendValidators.validateLettersOnlyText(
                                 v,
                                 'Primer nombre',
+                                max: 30,
                               ),
                             ),
                             TextFormField(
                               controller: _segundoNombreCtrl,
                               autocorrect: false,
+                              maxLength: 30,
                               textCapitalization: TextCapitalization.words,
                               inputFormatters: [
                                 TitleCaseTextInputFormatter(allowNumbers: false),
@@ -454,12 +459,14 @@ class _RegisterScreenState extends State<RegisterScreen> {
                               decoration: const InputDecoration(
                                 labelText: 'Segundo nombre (opcional)',
                                 hintText: 'Ej. Fernanda',
+                                counterText: '',
                               ),
                               validator: (v) =>
                                   BackendValidators.validateLettersOnlyText(
                                 v,
                                 'Segundo nombre',
                                 required: false,
+                                max: 30,
                               ),
                             ),
                           ),
@@ -468,6 +475,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                             TextFormField(
                               controller: _paternoCtrl,
                               autocorrect: false,
+                              maxLength: 30,
                               textCapitalization: TextCapitalization.words,
                               inputFormatters: [
                                 TitleCaseTextInputFormatter(allowNumbers: false),
@@ -475,16 +483,19 @@ class _RegisterScreenState extends State<RegisterScreen> {
                               decoration: const InputDecoration(
                                 labelText: 'Apellido paterno *',
                                 hintText: 'Ej. González',
+                                counterText: '',
                               ),
                               validator: (v) =>
                                   BackendValidators.validateLettersOnlyText(
                                 v,
                                 'Apellido paterno',
+                                max: 30,
                               ),
                             ),
                             TextFormField(
                               controller: _maternoCtrl,
                               autocorrect: false,
+                              maxLength: 30,
                               textCapitalization: TextCapitalization.words,
                               inputFormatters: [
                                 TitleCaseTextInputFormatter(allowNumbers: false),
@@ -492,11 +503,13 @@ class _RegisterScreenState extends State<RegisterScreen> {
                               decoration: const InputDecoration(
                                 labelText: 'Apellido materno *',
                                 hintText: 'Ej. Hernández',
+                                counterText: '',
                               ),
                               validator: (v) =>
                                   BackendValidators.validateLettersOnlyText(
                                 v,
                                 'Apellido materno',
+                                max: 30,
                               ),
                             ),
                           ),
@@ -615,6 +628,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                             TextFormField(
                               controller: _ocupacionCtrl,
                               autocorrect: false,
+                              maxLength: 30,
                               textCapitalization: TextCapitalization.words,
                               inputFormatters: [
                                 TitleCaseTextInputFormatter(allowNumbers: false),
@@ -622,12 +636,13 @@ class _RegisterScreenState extends State<RegisterScreen> {
                               decoration: const InputDecoration(
                                 labelText: 'Ocupación *',
                                 hintText: 'Ej. Ingeniero de Software',
+                                counterText: '',
                               ),
                               validator: (v) =>
                                   BackendValidators.validateLettersOnlyText(
                                 v,
                                 'Ocupación',
-                                max: 80,
+                                max: 30,
                               ),
                             ),
                             DropdownButtonFormField<double>(
@@ -745,16 +760,20 @@ class _RegisterScreenState extends State<RegisterScreen> {
                             TextFormField(
                               controller: _paisCtrl,
                               autocorrect: false,
+                              maxLength: 30,
                               textCapitalization: TextCapitalization.words,
                               inputFormatters: [
                                 TitleCaseTextInputFormatter(allowNumbers: false),
                               ],
-                              decoration: const InputDecoration(labelText: 'País *'),
+                              decoration: const InputDecoration(
+                                labelText: 'País *',
+                                counterText: '',
+                              ),
                               validator: (v) =>
                                   BackendValidators.validateLettersOnlyText(
                                 v,
                                 'País',
-                                max: 60,
+                                max: 30,
                               ),
                             ),
                             DropdownButtonFormField<String>(
@@ -782,36 +801,40 @@ class _RegisterScreenState extends State<RegisterScreen> {
                             TextFormField(
                               controller: _municipioCtrl,
                               autocorrect: false,
+                              maxLength: 40,
                               textCapitalization: TextCapitalization.words,
                               inputFormatters: [
                                 TitleCaseTextInputFormatter(allowNumbers: false),
                               ],
                               decoration: const InputDecoration(
                                 labelText: 'Municipio / Alcaldía *',
+                                counterText: '',
                               ),
                               validator: (v) =>
                                   BackendValidators.validateLettersOnlyText(
                                 v,
                                 'Municipio / Alcaldía',
-                                max: 100,
+                                max: 40,
                               ),
                             ),
                             TextFormField(
                               controller: _ciudadCtrl,
                               autocorrect: false,
+                              maxLength: 40,
                               textCapitalization: TextCapitalization.words,
                               inputFormatters: [
                                 TitleCaseTextInputFormatter(allowNumbers: false),
                               ],
                               decoration: const InputDecoration(
                                 labelText: 'Ciudad',
+                                counterText: '',
                               ),
                               validator: (v) =>
                                   BackendValidators.validateLettersOnlyText(
                                 v,
                                 'Ciudad',
                                 required: false,
-                                max: 100,
+                                max: 40,
                               ),
                             ),
                           ),
@@ -855,6 +878,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                             TextFormField(
                               controller: _coloniaCtrl,
                               autocorrect: false,
+                              maxLength: 40,
                               textCapitalization: TextCapitalization.words,
                               inputFormatters: [
                                 TitleCaseTextInputFormatter(allowNumbers: true),
@@ -862,36 +886,40 @@ class _RegisterScreenState extends State<RegisterScreen> {
                               decoration: const InputDecoration(
                                 labelText: 'Colonia *',
                                 hintText: 'Ej. Juárez',
+                                counterText: '',
                               ),
                               validator: (v) => BackendValidators.validateRequiredText(
                                 v,
                                 'La colonia',
-                                max: 100,
+                                max: 40,
                               ),
                             ),
                           const SizedBox(height: 14),
                           TextFormField(
                             controller: _localidadCtrl,
                             autocorrect: false,
+                            maxLength: 40,
                             textCapitalization: TextCapitalization.words,
                             inputFormatters: [
                               TitleCaseTextInputFormatter(allowNumbers: false),
                             ],
                             decoration: const InputDecoration(
                               labelText: 'Localidad / Zona (opcional)',
+                              counterText: '',
                             ),
                             validator: (v) =>
                                 BackendValidators.validateLettersOnlyText(
                               v,
                               'Localidad',
                               required: false,
-                              max: 100,
+                              max: 40,
                             ),
                           ),
                           const SizedBox(height: 14),
                           TextFormField(
                             controller: _calleCtrl,
                             autocorrect: false,
+                            maxLength: 40,
                             textCapitalization: TextCapitalization.words,
                             inputFormatters: [
                               TitleCaseTextInputFormatter(allowNumbers: true),
@@ -899,11 +927,12 @@ class _RegisterScreenState extends State<RegisterScreen> {
                             decoration: const InputDecoration(
                               labelText: 'Calle *',
                               hintText: 'Ej. Avenida Paseo de la Reforma',
+                              counterText: '',
                             ),
                             validator: (v) => BackendValidators.validateRequiredText(
                               v,
                               'La calle',
-                              max: 100,
+                              max: 40,
                             ),
                           ),
                           const SizedBox(height: 14),
@@ -963,11 +992,13 @@ class _RegisterScreenState extends State<RegisterScreen> {
                             child: TextFormField(
                               controller: _correoCtrl,
                               autocorrect: false,
+                              maxLength: 50,
                               keyboardType: TextInputType.emailAddress,
                               inputFormatters: const [NoSpacesInputFormatter()],
                               decoration: InputDecoration(
                                 labelText: 'Correo electrónico *',
                                 hintText: 'usuario@correo.com',
+                                counterText: '',
                                 prefixIcon: const Icon(Icons.email_outlined),
                                 suffixIcon: _checkingEmail
                                     ? const Padding(
