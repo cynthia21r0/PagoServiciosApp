@@ -15,28 +15,8 @@ class HomeShellScreen extends StatefulWidget {
   State<HomeShellScreen> createState() => _HomeShellScreenState();
 }
 
-class _HomeShellScreenState extends State<HomeShellScreen>
-    with WidgetsBindingObserver {
+class _HomeShellScreenState extends State<HomeShellScreen> {
   int _index = 0;
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addObserver(this);
-  }
-
-  @override
-  void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
-    super.dispose();
-  }
-
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed && mounted) {
-      context.read<AuthCubit>().verifySessionWithServer().catchError((_) => null);
-    }
-  }
 
   Future<void> _confirmLogout() async {
     final confirmed = await AppAlerts.confirm(

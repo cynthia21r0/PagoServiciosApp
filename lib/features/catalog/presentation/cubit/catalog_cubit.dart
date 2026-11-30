@@ -122,7 +122,7 @@ class CatalogCubit extends Cubit<CatalogState> {
       allProducts: state.allProducts,
       categories: state.categories,
       selectedCategory: state.selectedCategory,
-      searchQuery: query,
+      searchQuery: query.trim(),
       onlyAvailable: state.onlyAvailable,
       page: 1,
     );

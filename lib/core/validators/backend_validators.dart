@@ -24,8 +24,28 @@ class PasswordChecklistStatus {
       lengthOk && hasUpper && hasLower && hasNumber && hasSpecial && noSpaces;
 }
 
+class MonthlyIncomeRange {
+  const MonthlyIncomeRange({
+    required this.value,
+    required this.label,
+  });
+
+  final double value;
+  final String label;
+}
+
 class BackendValidators {
   BackendValidators._();
+
+  static const List<MonthlyIncomeRange> monthlyIncomeRanges = [
+    MonthlyIncomeRange(value: 5000.0, label: 'Menos de \$5,000 MXN'),
+    MonthlyIncomeRange(value: 7500.0, label: '\$5,000 a \$10,000 MXN'),
+    MonthlyIncomeRange(value: 15000.0, label: '\$10,001 a \$20,000 MXN'),
+    MonthlyIncomeRange(value: 27500.0, label: '\$20,001 a \$35,000 MXN'),
+    MonthlyIncomeRange(value: 42500.0, label: '\$35,001 a \$50,000 MXN'),
+    MonthlyIncomeRange(value: 75000.0, label: '\$50,001 a \$100,000 MXN'),
+    MonthlyIncomeRange(value: 100001.0, label: 'Más de \$100,000 MXN'),
+  ];
 
   static final RegExp _emailRegex =
       RegExp(r'^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$');
@@ -129,7 +149,10 @@ class BackendValidators {
 
   static String? validateRegisterPassword(String? value) {
     final v = value ?? '';
-    if (v.isEmpty) return 'La contraseña es obligatoria';
+    if (v.trim().isEmpty) return 'La contraseña es obligatoria';
+    if (RegExp(r'\s').hasMatch(v)) {
+      return 'La contraseña no puede contener espacios';
+    }
     if (v.length < 8 || v.length > 12) {
       return 'La contraseña debe tener entre 8 y 12 caracteres';
     }
@@ -141,8 +164,11 @@ class BackendValidators {
 
   static String? validateConfirmPassword(String? value, String original) {
     final v = value ?? '';
-    if (v.isEmpty) return 'Confirma tu contraseña';
-    if (v != original) return 'Las contraseñas no coinciden';
+    if (v.trim().isEmpty) return 'Confirma tu contraseña';
+    if (RegExp(r'\s').hasMatch(v)) {
+      return 'La contraseña no puede contener espacios';
+    }
+    if (v != original.trim()) return 'Las contraseñas no coinciden';
     return null;
   }
 
@@ -156,6 +182,9 @@ class BackendValidators {
     final v = value?.trim() ?? '';
     if (v.isEmpty) {
       return required ? '$label es obligatorio' : null;
+    }
+    if (RegExp(r'\s{2,}').hasMatch(v)) {
+      return '$label no permite espacios dobles';
     }
     if (_hasDigitsRegex.hasMatch(v)) {
       return '$label no puede contener números';
@@ -177,6 +206,9 @@ class BackendValidators {
   }) {
     final v = value?.trim() ?? '';
     if (v.isEmpty) return '$label es obligatorio';
+    if (RegExp(r'\s{2,}').hasMatch(v)) {
+      return '$label no permite espacios dobles';
+    }
     if (v.length < min || v.length > max) {
       return '$label debe tener entre $min y $max caracteres';
     }
@@ -189,6 +221,9 @@ class BackendValidators {
     int max = 50,
   }) {
     final v = value?.trim() ?? '';
+    if (RegExp(r'\s{2,}').hasMatch(v)) {
+      return '$label no permite espacios dobles';
+    }
     if (v.length > max) {
       return '$label no puede exceder $max caracteres';
     }
@@ -375,6 +410,54 @@ class BackendValidators {
   }
 
   static bool isValidUuid(String value) => _uuidRegex.hasMatch(value);
+
+  /// Detects the mobile keyboard "double-space to period" shortcut where a
+  /// space is replaced by `". "` (e.g. `"Cynthia "` -> `"Cynthia. "`) or `"."`.
+  static bool isDoubleSpacePeriod(
+    TextEditingValue oldValue,
+    TextEditingValue newValue,
+  ) {
+    final cursor = newValue.selection.end;
+
+    // Pattern 1: "Word " -> "Word. " (length increased by 1)
+    if (newValue.text.length == oldValue.text.length + 1) {
+      if (cursor >= 2 &&
+          cursor <= newValue.text.length &&
+          newValue.text.substring(cursor - 2, cursor) == '. ') {
+        final reverted =
+            '${newValue.text.substring(0, cursor - 2)} ${newValue.text.substring(cursor)}';
+        if (reverted == oldValue.text) return true;
+      }
+      if (oldValue.text.endsWith(' ') &&
+          newValue.text.endsWith('. ') &&
+          newValue.text.substring(0, newValue.text.length - 2) ==
+              oldValue.text.substring(0, oldValue.text.length - 1)) {
+        return true;
+      }
+    }
+
+    // Pattern 2: "Word " -> "Word." (space replaced directly with '.')
+    if (newValue.text.length == oldValue.text.length &&
+        cursor >= 1 &&
+        cursor <= newValue.text.length &&
+        newValue.text[cursor - 1] == '.' &&
+        oldValue.text[cursor - 1] == ' ') {
+      final reverted =
+          '${newValue.text.substring(0, cursor - 1)} ${newValue.text.substring(cursor)}';
+      if (reverted == oldValue.text) return true;
+    }
+
+    return false;
+  }
+
+  /// Detects typing a second consecutive space character.
+  static bool hasInsertedDoubleSpace(
+    TextEditingValue oldValue,
+    TextEditingValue newValue,
+  ) {
+    if (newValue.text.length != oldValue.text.length + 1) return false;
+    return RegExp(r'[ \t]{2,}').hasMatch(newValue.text);
+  }
 }
 
 class TitleCaseTextInputFormatter extends TextInputFormatter {
@@ -389,9 +472,19 @@ class TitleCaseTextInputFormatter extends TextInputFormatter {
     TextEditingValue oldValue,
     TextEditingValue newValue,
   ) {
+    if (BackendValidators.isDoubleSpacePeriod(oldValue, newValue) ||
+        BackendValidators.hasInsertedDoubleSpace(oldValue, newValue)) {
+      return TextEditingValue(
+        text: oldValue.text,
+        selection: TextSelection.collapsed(
+          offset: oldValue.selection.end.clamp(0, oldValue.text.length),
+        ),
+      );
+    }
+
     var text = newValue.text;
     if (!_allowDigits) {
-      text = text.replaceAll(RegExp(r'[0-9]'), '');
+      text = text.replaceAll(RegExp(r"[^A-Za-zÁÉÍÓÚÜÑáéíóúüñ'\-\s]"), '');
     }
     final formatted = BackendValidators.toTitleCaseLive(text);
     final diff = formatted.length - newValue.text.length;
@@ -438,5 +531,74 @@ class DecimalAmountInputFormatter extends TextInputFormatter {
       );
     }
     return oldValue;
+  }
+}
+
+/// Strips all whitespace characters (spaces, tabs, newlines) on input/paste
+/// and prevents mobile double-space-to-period insertions.
+class NoSpacesInputFormatter extends TextInputFormatter {
+  const NoSpacesInputFormatter();
+
+  @override
+  TextEditingValue formatEditUpdate(
+    TextEditingValue oldValue,
+    TextEditingValue newValue,
+  ) {
+    if (BackendValidators.isDoubleSpacePeriod(oldValue, newValue)) {
+      return TextEditingValue(
+        text: oldValue.text,
+        selection: TextSelection.collapsed(
+          offset: oldValue.selection.end.clamp(0, oldValue.text.length),
+        ),
+      );
+    }
+    final sanitized = newValue.text.replaceAll(RegExp(r'\s+'), '');
+    if (sanitized == newValue.text) {
+      return newValue;
+    }
+    final diff = newValue.text.length - sanitized.length;
+    final nextOffset = (newValue.selection.end - diff).clamp(0, sanitized.length);
+    return TextEditingValue(
+      text: sanitized,
+      selection: TextSelection.collapsed(offset: nextOffset),
+    );
+  }
+}
+
+/// Prevents leading whitespace (so whitespace-only values cannot be entered),
+/// blocks double spaces and mobile keyboard double-space-to-period shortcuts,
+/// and collapses repeated spaces while allowing natural multi-word typing.
+class NoLeadingWhitespaceInputFormatter extends TextInputFormatter {
+  const NoLeadingWhitespaceInputFormatter({this.collapseSpaces = true});
+
+  final bool collapseSpaces;
+
+  @override
+  TextEditingValue formatEditUpdate(
+    TextEditingValue oldValue,
+    TextEditingValue newValue,
+  ) {
+    if (BackendValidators.isDoubleSpacePeriod(oldValue, newValue) ||
+        BackendValidators.hasInsertedDoubleSpace(oldValue, newValue)) {
+      return TextEditingValue(
+        text: oldValue.text,
+        selection: TextSelection.collapsed(
+          offset: oldValue.selection.end.clamp(0, oldValue.text.length),
+        ),
+      );
+    }
+    var sanitized = newValue.text.replaceFirst(RegExp(r'^\s+'), '');
+    if (collapseSpaces) {
+      sanitized = sanitized.replaceAll(RegExp(r'[ \t]{2,}'), ' ');
+    }
+    if (sanitized == newValue.text) {
+      return newValue;
+    }
+    final diff = newValue.text.length - sanitized.length;
+    final nextOffset = (newValue.selection.end - diff).clamp(0, sanitized.length);
+    return TextEditingValue(
+      text: sanitized,
+      selection: TextSelection.collapsed(offset: nextOffset),
+    );
   }
 }

@@ -48,7 +48,9 @@ class GestoPagoApp extends StatefulWidget {
   State<GestoPagoApp> createState() => _GestoPagoAppState();
 }
 
-class _GestoPagoAppState extends State<GestoPagoApp> {
+class _GestoPagoAppState extends State<GestoPagoApp>
+    with WidgetsBindingObserver {
+  final GlobalKey<NavigatorState> _rootNavigatorKey = GlobalKey<NavigatorState>();
   late final AuthCubit _authCubit;
   late final AccountCubit _accountCubit;
   late final CatalogCubit _catalogCubit;
@@ -65,6 +67,7 @@ class _GestoPagoAppState extends State<GestoPagoApp> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
 
     final storage = SecureStorageService();
     final dioClient = DioClient(tokenStorage: storage);
@@ -108,6 +111,7 @@ class _GestoPagoAppState extends State<GestoPagoApp> {
         widget.historyCubitOverride ?? HistoryCubit(GetHistoryUseCase(historyRepo));
 
     dioClient.setSessionExpiredCallback((reason) {
+      _dismissOpenModals();
       _resetUserSessionCaches();
       _authCubit.handleSessionExpired(reason);
     });
@@ -123,6 +127,9 @@ class _GestoPagoAppState extends State<GestoPagoApp> {
           currentEmail != null &&
           currentEmail != _lastAuthEmail;
 
+      if (becameUnauthenticated) {
+        _dismissOpenModals();
+      }
       if (becameUnauthenticated || switchedUser) {
         _resetUserSessionCaches();
       }
@@ -137,6 +144,7 @@ class _GestoPagoAppState extends State<GestoPagoApp> {
     _refreshListenable = _CubitRefreshListenable(_authCubit.stream);
 
     _router = GoRouter(
+      navigatorKey: _rootNavigatorKey,
       initialLocation: '/login',
       refreshListenable: _refreshListenable,
       redirect: (context, state) {
@@ -193,6 +201,12 @@ class _GestoPagoAppState extends State<GestoPagoApp> {
     }
   }
 
+  void _dismissOpenModals() {
+    final nav = _rootNavigatorKey.currentState;
+    if (nav == null) return;
+    nav.popUntil((route) => route is! PopupRoute);
+  }
+
   void _resetUserSessionCaches() {
     _catalogRepo.clearCache();
     _accountCubit.reset();
@@ -202,7 +216,19 @@ class _GestoPagoAppState extends State<GestoPagoApp> {
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _authCubit.setAppForeground(true);
+    } else if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.detached) {
+      _authCubit.setAppForeground(false);
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _authResetSub?.cancel();
     _refreshListenable.dispose();
     _router.dispose();

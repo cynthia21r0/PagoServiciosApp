@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../../core/errors/app_exception.dart';
@@ -88,6 +89,7 @@ class AuthCubit extends Cubit<AuthState> {
     required RequestPinOtpUseCase requestPinOtpUseCase,
     required ChangePinUseCase changePinUseCase,
     CheckEmailAvailableUseCase? checkEmailAvailableUseCase,
+    Duration sessionPollInterval = const Duration(seconds: 4),
   })  : _loginUseCase = loginUseCase,
         _validate2faUseCase = validate2faUseCase,
         _resendOtpUseCase = resendOtpUseCase,
@@ -97,6 +99,7 @@ class AuthCubit extends Cubit<AuthState> {
         _requestPinOtpUseCase = requestPinOtpUseCase,
         _changePinUseCase = changePinUseCase,
         _checkEmailAvailableUseCase = checkEmailAvailableUseCase,
+        _sessionPollInterval = sessionPollInterval,
         super(const AuthState());
 
   final LoginUseCase _loginUseCase;
@@ -108,6 +111,79 @@ class AuthCubit extends Cubit<AuthState> {
   final RequestPinOtpUseCase _requestPinOtpUseCase;
   final ChangePinUseCase _changePinUseCase;
   final CheckEmailAvailableUseCase? _checkEmailAvailableUseCase;
+  final Duration _sessionPollInterval;
+
+  Timer? _sessionMonitorTimer;
+  bool _isForeground = true;
+  bool _isPollingSession = false;
+
+  void setAppForeground(bool isForeground) {
+    _isForeground = isForeground;
+    if (!isForeground) {
+      _stopSessionMonitor();
+      return;
+    }
+    if (state.status == AuthStatus.authenticated) {
+      _startSessionMonitor();
+      unawaited(_pollSessionStatus());
+    }
+  }
+
+  void _startSessionMonitor() {
+    _sessionMonitorTimer?.cancel();
+    if (!_isForeground ||
+        isClosed ||
+        _sessionPollInterval <= Duration.zero ||
+        state.status != AuthStatus.authenticated) {
+      return;
+    }
+    _sessionMonitorTimer = Timer.periodic(_sessionPollInterval, (_) {
+      unawaited(_pollSessionStatus());
+    });
+  }
+
+  void _stopSessionMonitor() {
+    _sessionMonitorTimer?.cancel();
+    _sessionMonitorTimer = null;
+  }
+
+  Future<void> _pollSessionStatus() async {
+    if (_isPollingSession ||
+        !_isForeground ||
+        isClosed ||
+        state.status != AuthStatus.authenticated) {
+      return;
+    }
+    _isPollingSession = true;
+    try {
+      final session = await _verifySessionUseCase();
+      if (isClosed || state.status != AuthStatus.authenticated) return;
+      if (session == null) {
+        handleSessionExpired(
+          'Tu sesión ha sido cerrada porque se inició sesión en otro dispositivo.',
+        );
+      } else if (session != state.session) {
+        emit(state.copyWith(
+          status: AuthStatus.authenticated,
+          session: session,
+        ));
+      }
+    } on SessionExpiredException catch (e) {
+      if (!isClosed) {
+        handleSessionExpired(e.message);
+      }
+    } catch (_) {
+      // Ignore transient network errors during background heartbeat checks.
+    } finally {
+      _isPollingSession = false;
+    }
+  }
+
+  @override
+  Future<void> close() {
+    _stopSessionMonitor();
+    return super.close();
+  }
 
   Future<void> checkSession() async {
     emit(state.copyWith(status: AuthStatus.checking, clearError: true, clearInfo: true));
@@ -120,7 +196,9 @@ class AuthCubit extends Cubit<AuthState> {
           clearChallenge: true,
           isBusy: false,
         ));
+        _startSessionMonitor();
       } else {
+        _stopSessionMonitor();
         emit(state.copyWith(
           status: AuthStatus.unauthenticated,
           clearSession: true,
@@ -129,6 +207,7 @@ class AuthCubit extends Cubit<AuthState> {
         ));
       }
     } on AppException catch (e) {
+      _stopSessionMonitor();
       emit(state.copyWith(
         status: AuthStatus.unauthenticated,
         clearSession: true,
@@ -137,6 +216,7 @@ class AuthCubit extends Cubit<AuthState> {
         isBusy: false,
       ));
     } catch (_) {
+      _stopSessionMonitor();
       emit(state.copyWith(
         status: AuthStatus.unauthenticated,
         clearSession: true,
@@ -148,6 +228,8 @@ class AuthCubit extends Cubit<AuthState> {
 
   Future<void> login({required String email, required String password}) async {
     if (state.isBusy) return;
+    final cleanEmail = email.trim();
+    final cleanPassword = password.trim();
     emit(state.copyWith(
       status: AuthStatus.submitting,
       isBusy: true,
@@ -156,7 +238,10 @@ class AuthCubit extends Cubit<AuthState> {
       clearRegistration: true,
     ));
     try {
-      final challenge = await _loginUseCase(email: email, password: password);
+      final challenge = await _loginUseCase(
+        email: cleanEmail,
+        password: cleanPassword,
+      );
       emit(state.copyWith(
         status: AuthStatus.requires2fa,
         challenge: challenge,
@@ -184,12 +269,13 @@ class AuthCubit extends Cubit<AuthState> {
   }) async {
     final challenge = state.challenge;
     if (challenge == null || state.isBusy) return;
+    final cleanOtp = otp.trim();
 
     emit(state.copyWith(isBusy: true, clearError: true, clearInfo: true));
     try {
       final session = await _validate2faUseCase(
-        email: challenge.email,
-        otp: otp,
+        email: challenge.email.trim(),
+        otp: cleanOtp,
         preAuthToken: challenge.preAuthToken,
         forceClosePreviousSession: forceClosePreviousSession,
       );
@@ -199,10 +285,11 @@ class AuthCubit extends Cubit<AuthState> {
         clearChallenge: true,
         isBusy: false,
       ));
+      _startSessionMonitor();
     } on SessionConflictException catch (e) {
       emit(state.copyWith(
         status: AuthStatus.sessionConflict,
-        pendingOtp: otp.trim(),
+        pendingOtp: cleanOtp,
         errorMessage: e.message,
         isBusy: false,
       ));
@@ -291,14 +378,18 @@ class AuthCubit extends Cubit<AuthState> {
     required String otp,
     required String newPin,
   }) async {
-    return _changePinUseCase(password: password, otp: otp, newPin: newPin);
+    return _changePinUseCase(
+      password: password.trim(),
+      otp: otp.trim(),
+      newPin: newPin.trim(),
+    );
   }
 
   Future<bool?> checkEmailAvailable(String email) async {
     final useCase = _checkEmailAvailableUseCase;
     if (useCase == null) return null;
     try {
-      return await useCase(email);
+      return await useCase(email.trim());
     } catch (_) {
       return null;
     }
@@ -313,11 +404,13 @@ class AuthCubit extends Cubit<AuthState> {
         status: AuthStatus.authenticated,
         session: session,
       ));
+      _startSessionMonitor();
     }
     return session;
   }
 
   Future<void> logout() async {
+    _stopSessionMonitor();
     emit(state.copyWith(isBusy: true, clearError: true, clearInfo: true));
     try {
       await _logoutUseCase();
@@ -331,6 +424,7 @@ class AuthCubit extends Cubit<AuthState> {
   }
 
   void handleSessionExpired(String reason) {
+    _stopSessionMonitor();
     if (state.status == AuthStatus.unauthenticated && state.errorMessage == reason) {
       return;
     }
@@ -341,6 +435,7 @@ class AuthCubit extends Cubit<AuthState> {
   }
 
   void backToLogin() {
+    _stopSessionMonitor();
     emit(const AuthState(status: AuthStatus.unauthenticated));
   }
 

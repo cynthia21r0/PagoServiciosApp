@@ -28,6 +28,7 @@ class _PurchaseScreenState extends State<PurchaseScreen> {
   final _amountCtrl = TextEditingController();
   final _pinCtrl = TextEditingController();
   bool _obscurePin = true;
+  bool _isOpeningTicket = false;
 
   @override
   void initState() {
@@ -62,6 +63,13 @@ class _PurchaseScreenState extends State<PurchaseScreen> {
       );
       return;
     }
+    final trimmedTarget = _targetCtrl.text.trim();
+    final trimmedAmount = _amountCtrl.text.trim();
+    final trimmedPin = _pinCtrl.text.trim();
+    if (_targetCtrl.text != trimmedTarget) _targetCtrl.text = trimmedTarget;
+    if (_amountCtrl.text != trimmedAmount) _amountCtrl.text = trimmedAmount;
+    if (_pinCtrl.text != trimmedPin) _pinCtrl.text = trimmedPin;
+
     if (!(_formKey.currentState?.validate() ?? false)) return;
 
     final monto = widget.product.isOpenAmount
@@ -154,9 +162,15 @@ class _PurchaseScreenState extends State<PurchaseScreen> {
   }
 
   Future<void> _openTicket(int folio) async {
-    final ticket = await context.read<PurchaseCubit>().loadTicket(folio);
-    if (ticket == null || !mounted) return;
-    await showTicketModal(context, ticket);
+    if (_isOpeningTicket) return;
+    _isOpeningTicket = true;
+    try {
+      final ticket = await context.read<PurchaseCubit>().loadTicket(folio);
+      if (ticket == null || !mounted) return;
+      await showTicketModal(context, ticket);
+    } finally {
+      _isOpeningTicket = false;
+    }
   }
 
   @override
@@ -432,6 +446,9 @@ class _PurchaseScreenState extends State<PurchaseScreen> {
                                   controller: _pinCtrl,
                                   enabled: !state.isSubmitting,
                                   obscureText: _obscurePin,
+                                  inputFormatters: const [
+                                    NoSpacesInputFormatter(),
+                                  ],
                                   decoration: InputDecoration(
                                     labelText: 'NIP transaccional o contraseña *',
                                     prefixIcon:

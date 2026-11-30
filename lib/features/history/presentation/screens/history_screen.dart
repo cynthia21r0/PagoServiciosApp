@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/validators/backend_validators.dart';
 import '../../../../core/widgets/common_widgets.dart';
 import '../../../accounts/presentation/cubit/account_cubit.dart';
 import '../../../purchases/domain/entities/purchase_entities.dart';
@@ -18,6 +19,8 @@ class HistoryScreen extends StatefulWidget {
 
 class _HistoryScreenState extends State<HistoryScreen> {
   final _searchCtrl = TextEditingController();
+  bool _isOpeningDetail = false;
+  int? _loadingFolio;
 
   @override
   void initState() {
@@ -43,42 +46,62 @@ class _HistoryScreenState extends State<HistoryScreen> {
   }
 
   Future<void> _openDetail(HistoryItem item) async {
-    final acc = context.read<AccountCubit>().state.selectedAccount;
-    TransactionTicket? ticket;
+    if (_isOpeningDetail) return;
+    setState(() {
+      _isOpeningDetail = true;
+      _loadingFolio = item.folioTransaccion;
+    });
 
-    if (!item.localOnly && item.folioTransaccion > 0) {
-      ticket = await context
-          .read<PurchaseCubit>()
-          .loadTicket(item.folioTransaccion);
+    try {
+      final acc = context.read<AccountCubit>().state.selectedAccount;
+      TransactionTicket? ticket;
+
+      if (!item.localOnly && item.folioTransaccion > 0) {
+        ticket = await context
+            .read<PurchaseCubit>()
+            .loadTicket(item.folioTransaccion);
+      }
+
+      if (!mounted) return;
+      setState(() => _loadingFolio = null);
+
+      ticket ??= TransactionTicket(
+        titulo: item.isRejected
+            ? 'Detalle de operación rechazada'
+            : 'Detalle de operación',
+        folio: item.folioTransaccion > 0 ? item.folioTransaccion : 0,
+        upc: item.upc,
+        numeroAutorizacion: item.numAutorizacion,
+        idTransaccionProveedor: item.codigoProveedor,
+        servicio: item.producto,
+        producto: item.producto,
+        referenciaOTelefono: item.referencia ?? '',
+        monto: item.monto,
+        numeroCuenta: acc?.numeroCuenta ?? '',
+        fechaOperacion: item.fecha,
+        estatus: item.estatus,
+        leyenda: item.isRejected
+            ? 'Operación no aplicada. No se generó cargo a tu cuenta.'
+            : null,
+        emisor: 'GestoPago Banco Digital',
+      );
+
+      await showTicketModal(
+        context,
+        ticket,
+        rejectionReason: item.motivoRechazo,
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isOpeningDetail = false;
+          _loadingFolio = null;
+        });
+      } else {
+        _isOpeningDetail = false;
+        _loadingFolio = null;
+      }
     }
-
-    if (!mounted) return;
-    ticket ??= TransactionTicket(
-      titulo: item.isRejected
-          ? 'Detalle de operación rechazada'
-          : 'Detalle de operación',
-      folio: item.folioTransaccion > 0 ? item.folioTransaccion : 0,
-      upc: item.upc,
-      numeroAutorizacion: item.numAutorizacion,
-      idTransaccionProveedor: item.codigoProveedor,
-      servicio: item.producto,
-      producto: item.producto,
-      referenciaOTelefono: item.referencia ?? '',
-      monto: item.monto,
-      numeroCuenta: acc?.numeroCuenta ?? '',
-      fechaOperacion: item.fecha,
-      estatus: item.estatus,
-      leyenda: item.isRejected
-          ? 'Operación no aplicada. No se generó cargo a tu cuenta.'
-          : null,
-      emisor: 'GestoPago Banco Digital',
-    );
-
-    await showTicketModal(
-      context,
-      ticket,
-      rejectionReason: item.motivoRechazo,
-    );
   }
 
   @override
@@ -137,6 +160,10 @@ class _HistoryScreenState extends State<HistoryScreen> {
                       const SizedBox(height: 14),
                       TextField(
                         controller: _searchCtrl,
+                        autocorrect: false,
+                        inputFormatters: const [
+                          NoLeadingWhitespaceInputFormatter(),
+                        ],
                         onChanged: (v) =>
                             context.read<HistoryCubit>().setSearchQuery(v),
                         decoration: InputDecoration(
@@ -271,7 +298,8 @@ class _HistoryScreenState extends State<HistoryScreen> {
                       final item = visible[index];
                       return _HistoryCard(
                         item: item,
-                        onTap: () => _openDetail(item),
+                        isLoading: _loadingFolio == item.folioTransaccion,
+                        onTap: _isOpeningDetail ? null : () => _openDetail(item),
                       );
                     },
                   ),
@@ -299,10 +327,15 @@ class _HistoryScreenState extends State<HistoryScreen> {
 }
 
 class _HistoryCard extends StatelessWidget {
-  const _HistoryCard({required this.item, required this.onTap});
+  const _HistoryCard({
+    required this.item,
+    required this.onTap,
+    this.isLoading = false,
+  });
 
   final HistoryItem item;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
+  final bool isLoading;
 
   @override
   Widget build(BuildContext context) {
@@ -327,7 +360,16 @@ class _HistoryCard extends StatelessWidget {
                   color: color.withValues(alpha: 0.14),
                   borderRadius: BorderRadius.circular(12),
                 ),
-                child: Icon(icon, color: color, size: 24),
+                child: isLoading
+                    ? SizedBox(
+                        width: 24,
+                        height: 24,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2.4,
+                          color: color,
+                        ),
+                      )
+                    : Icon(icon, color: color, size: 24),
               ),
               const SizedBox(width: 12),
               Expanded(

@@ -32,10 +32,14 @@ class _LoginScreenState extends State<LoginScreen> {
     if (_emailCtrl.text != trimmedEmail) {
       _emailCtrl.text = trimmedEmail;
     }
+    final trimmedPassword = _passwordCtrl.text.trim();
+    if (_passwordCtrl.text != trimmedPassword) {
+      _passwordCtrl.text = trimmedPassword;
+    }
     if (!(_formKey.currentState?.validate() ?? false)) return;
     context.read<AuthCubit>().login(
           email: trimmedEmail,
-          password: _passwordCtrl.text,
+          password: trimmedPassword,
         );
   }
 
@@ -138,9 +142,11 @@ class _LoginScreenState extends State<LoginScreen> {
                               TextFormField(
                                 key: const Key('login_email_field'),
                                 controller: _emailCtrl,
+                                autocorrect: false,
                                 keyboardType: TextInputType.emailAddress,
                                 autofillHints: const [AutofillHints.email],
                                 textInputAction: TextInputAction.next,
+                                inputFormatters: const [NoSpacesInputFormatter()],
                                 decoration: const InputDecoration(
                                   labelText: 'Correo electrónico *',
                                   hintText: 'usuario@correo.com',
@@ -155,6 +161,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                 obscureText: _obscurePassword,
                                 autofillHints: const [AutofillHints.password],
                                 textInputAction: TextInputAction.done,
+                                inputFormatters: const [NoSpacesInputFormatter()],
                                 onFieldSubmitted: (_) => _submit(),
                                 decoration: InputDecoration(
                                   labelText: 'Contraseña *',

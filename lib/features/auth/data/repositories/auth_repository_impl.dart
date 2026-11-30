@@ -1,3 +1,4 @@
+import '../../../../core/errors/app_exception.dart';
 import '../../../../core/security/secure_storage_service.dart';
 import '../../domain/entities/auth_entities.dart';
 import '../../domain/repositories/auth_repository.dart';
@@ -52,6 +53,15 @@ class AuthRepositoryImpl implements AuthRepository {
       return null;
     }
     final data = await _remote.verifySession();
+    if (data['valida'] == false ||
+        data['activa'] == false ||
+        data['authenticated'] == false) {
+      await _storage.clearSession();
+      throw SessionExpiredException(
+        data['mensaje']?.toString() ??
+            'Tu sesión ha sido cerrada porque se inició sesión en otro dispositivo.',
+      );
+    }
     final email = data['correo']?.toString() ?? (await _storage.getUserEmail()) ?? '';
     final hasPin = data['tienePin'] == true;
     await _storage.saveUserEmail(email);

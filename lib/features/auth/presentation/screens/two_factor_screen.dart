@@ -71,8 +71,12 @@ class _TwoFactorScreenState extends State<TwoFactorScreen> {
   }
 
   void _submit() {
+    final trimmedOtp = _otpCtrl.text.trim();
+    if (_otpCtrl.text != trimmedOtp) {
+      _otpCtrl.text = trimmedOtp;
+    }
     if (!(_formKey.currentState?.validate() ?? false)) return;
-    context.read<AuthCubit>().validate2fa(otp: _otpCtrl.text);
+    context.read<AuthCubit>().validate2fa(otp: trimmedOtp);
   }
 
   @override

@@ -13,9 +13,11 @@ class AuthRemoteDataSource {
     required String email,
     required String password,
   }) async {
+    final cleanEmail = email.trim();
+    final cleanPassword = password.trim();
     final response = await _client.post<Map<String, dynamic>>(
       ApiEndpoints.login,
-      data: {'correo': email, 'password': password},
+      data: {'correo': cleanEmail, 'password': cleanPassword},
       options: Options(extra: const {'skipAuth': true}),
     );
 
@@ -25,7 +27,7 @@ class AuthRemoteDataSource {
     }
 
     return LoginChallenge(
-      email: email,
+      email: cleanEmail,
       preAuthToken: body['preAuthToken'].toString(),
       message: body['mensaje']?.toString() ?? 'Verificación 2FA requerida.',
       firstTime2fa: body['primerRegistro2FA'] == true,
@@ -46,8 +48,8 @@ class AuthRemoteDataSource {
     final response = await _client.post<Map<String, dynamic>>(
       ApiEndpoints.validate2fa,
       data: {
-        'correo': email,
-        'otp': otp,
+        'correo': email.trim(),
+        'otp': otp.trim(),
         'forzarCierreSesion': forceClosePreviousSession,
       },
       options: Options(
@@ -70,7 +72,7 @@ class AuthRemoteDataSource {
   }) async {
     final response = await _client.post<Map<String, dynamic>>(
       ApiEndpoints.resendOtp,
-      data: {'correo': email},
+      data: {'correo': email.trim()},
       options: Options(
         headers: {'X-Pre-Auth-Token': preAuthToken},
         extra: const {'skipAuth': true},
@@ -94,7 +96,7 @@ class AuthRemoteDataSource {
   Future<bool> isEmailAvailable(String email) async {
     final response = await _client.get<Map<String, dynamic>>(
       ApiEndpoints.checkEmail,
-      queryParameters: {'correo': email},
+      queryParameters: {'correo': email.trim()},
       options: Options(extra: const {'skipAuth': true}),
     );
     return response.data?['disponible'] == true;
@@ -127,7 +129,11 @@ class AuthRemoteDataSource {
   }) async {
     final response = await _client.post<Map<String, dynamic>>(
       ApiEndpoints.changePinSecure,
-      data: {'password': password, 'otp': otp, 'nuevoPin': newPin},
+      data: {
+        'password': password.trim(),
+        'otp': otp.trim(),
+        'nuevoPin': newPin.trim(),
+      },
     );
     return response.data?['mensaje']?.toString() ?? 'NIP actualizado exitosamente.';
   }

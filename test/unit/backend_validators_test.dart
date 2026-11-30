@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gestopago_mobile/core/validators/backend_validators.dart';
 
@@ -128,6 +129,151 @@ void main() {
         ),
         isNull,
       );
+    });
+
+    test('rejects whitespace-only inputs and strips spaces in input formatters', () {
+      expect(BackendValidators.validateEmail('   '), isNotNull);
+      expect(BackendValidators.validateLoginPassword('   '), isNotNull);
+      expect(BackendValidators.validateRegisterPassword('        '), isNotNull);
+      expect(BackendValidators.validateRegisterPassword('Abcd 12!'), isNotNull);
+      expect(BackendValidators.validateConfirmPassword('   ', 'Abcd123!'), isNotNull);
+      expect(BackendValidators.validateRequiredText('   ', 'Calle'), isNotNull);
+      expect(BackendValidators.validateLettersOnlyText('   ', 'Nombre(s)'), isNotNull);
+      expect(BackendValidators.validateAuthorizationPinOrPassword('   '), isNotNull);
+
+      const noSpaces = NoSpacesInputFormatter();
+      final emailFormatted = noSpaces.formatEditUpdate(
+        TextEditingValue.empty,
+        const TextEditingValue(
+          text: '  ana @correo.com  ',
+          selection: TextSelection.collapsed(offset: 19),
+        ),
+      );
+      expect(emailFormatted.text, 'ana@correo.com');
+
+      const noLeading = NoLeadingWhitespaceInputFormatter();
+      final onlySpaces = noLeading.formatEditUpdate(
+        TextEditingValue.empty,
+        const TextEditingValue(
+          text: '     ',
+          selection: TextSelection.collapsed(offset: 5),
+        ),
+      );
+      expect(onlySpaces.text, '');
+
+      final multiWord = noLeading.formatEditUpdate(
+        TextEditingValue.empty,
+        const TextEditingValue(
+          text: '   Telcel   100 ',
+          selection: TextSelection.collapsed(offset: 16),
+        ),
+      );
+      expect(multiWord.text, 'Telcel 100 ');
+    });
+
+    test('blocks double spaces and mobile double-space-to-period shortcut in all fields', () {
+      // Validators reject double spaces
+      expect(
+        BackendValidators.validateLettersOnlyText('Cynthia  Janeth', 'Nombre(s)'),
+        isNotNull,
+      );
+      expect(
+        BackendValidators.validateRequiredText('Av  Reforma', 'Calle'),
+        isNotNull,
+      );
+      expect(
+        BackendValidators.validateOptionalText('Zona  Centro', 'Localidad'),
+        isNotNull,
+      );
+
+      // TitleCaseTextInputFormatter (letters-only: Nombre, Apellidos, etc.)
+      final nameFormatter = TitleCaseTextInputFormatter(allowNumbers: false);
+      const oldName = TextEditingValue(
+        text: 'Cynthia ',
+        selection: TextSelection.collapsed(offset: 8),
+      );
+      // Case 1: GBoard double-space period "Cynthia " -> "Cynthia. "
+      final gboardPeriodSpace = nameFormatter.formatEditUpdate(
+        oldName,
+        const TextEditingValue(
+          text: 'Cynthia. ',
+          selection: TextSelection.collapsed(offset: 9),
+        ),
+      );
+      expect(gboardPeriodSpace.text, 'Cynthia ');
+
+      // Case 2: Keyboard replaces space directly with "." ("Cynthia " -> "Cynthia.")
+      final gboardPeriodOnly = nameFormatter.formatEditUpdate(
+        oldName,
+        const TextEditingValue(
+          text: 'Cynthia.',
+          selection: TextSelection.collapsed(offset: 8),
+        ),
+      );
+      expect(gboardPeriodOnly.text, 'Cynthia ');
+
+      // Case 3: Direct double space ("Cynthia " -> "Cynthia  ")
+      final doubleSpace = nameFormatter.formatEditUpdate(
+        oldName,
+        const TextEditingValue(
+          text: 'Cynthia  ',
+          selection: TextSelection.collapsed(offset: 9),
+        ),
+      );
+      expect(doubleSpace.text, 'Cynthia ');
+
+      // TitleCaseTextInputFormatter (address with numbers: Calle/Colonia)
+      final addressFormatter = TitleCaseTextInputFormatter(allowNumbers: true);
+      const oldStreet = TextEditingValue(
+        text: 'Reforma ',
+        selection: TextSelection.collapsed(offset: 8),
+      );
+      final streetDoubleSpacePeriod = addressFormatter.formatEditUpdate(
+        oldStreet,
+        const TextEditingValue(
+          text: 'Reforma. ',
+          selection: TextSelection.collapsed(offset: 9),
+        ),
+      );
+      expect(streetDoubleSpacePeriod.text, 'Reforma ');
+
+      // Intentional period ("Av." + " ") is still allowed in address fields
+      const oldAvDot = TextEditingValue(
+        text: 'Av.',
+        selection: TextSelection.collapsed(offset: 3),
+      );
+      final intentionalPeriodSpace = addressFormatter.formatEditUpdate(
+        oldAvDot,
+        const TextEditingValue(
+          text: 'Av. ',
+          selection: TextSelection.collapsed(offset: 4),
+        ),
+      );
+      expect(intentionalPeriodSpace.text, 'Av. ');
+
+      // NoLeadingWhitespaceInputFormatter (search fields)
+      const searchFormatter = NoLeadingWhitespaceInputFormatter();
+      const oldSearch = TextEditingValue(
+        text: 'Telcel ',
+        selection: TextSelection.collapsed(offset: 7),
+      );
+      final searchDoubleSpacePeriod = searchFormatter.formatEditUpdate(
+        oldSearch,
+        const TextEditingValue(
+          text: 'Telcel. ',
+          selection: TextSelection.collapsed(offset: 8),
+        ),
+      );
+      expect(searchDoubleSpacePeriod.text, 'Telcel ');
+
+      final searchDoubleSpace = searchFormatter.formatEditUpdate(
+        oldSearch,
+        const TextEditingValue(
+          text: 'Telcel  ',
+          selection: TextSelection.collapsed(offset: 8),
+        ),
+      );
+      expect(searchDoubleSpace.text, 'Telcel ');
     });
   });
 }

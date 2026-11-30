@@ -151,6 +151,17 @@ class _SecurityPinScreenState extends State<SecurityPinScreen> {
   }
 
   Future<void> _changePin() async {
+    final trimmedPassword = _passwordCtrl.text.trim();
+    final trimmedOtp = _otpCtrl.text.trim();
+    final trimmedNewPin = _newPinCtrl.text.trim();
+    final trimmedConfirmPin = _confirmPinCtrl.text.trim();
+    if (_passwordCtrl.text != trimmedPassword) _passwordCtrl.text = trimmedPassword;
+    if (_otpCtrl.text != trimmedOtp) _otpCtrl.text = trimmedOtp;
+    if (_newPinCtrl.text != trimmedNewPin) _newPinCtrl.text = trimmedNewPin;
+    if (_confirmPinCtrl.text != trimmedConfirmPin) {
+      _confirmPinCtrl.text = trimmedConfirmPin;
+    }
+
     if (!(_formKey.currentState?.validate() ?? false) || !_canSubmitPin) return;
 
     final confirmed = await AppAlerts.confirm(
@@ -171,9 +182,9 @@ class _SecurityPinScreenState extends State<SecurityPinScreen> {
     });
     try {
       final msg = await context.read<AuthCubit>().changePin(
-            password: _passwordCtrl.text,
-            otp: _otpCtrl.text,
-            newPin: _newPinCtrl.text,
+            password: trimmedPassword,
+            otp: trimmedOtp,
+            newPin: trimmedNewPin,
           );
       _passwordCtrl.clear();
       _otpCtrl.clear();
@@ -368,8 +379,8 @@ class _SecurityPinScreenState extends State<SecurityPinScreen> {
   Widget _buildChangePinCard(BuildContext context) {
     final otpLen = _otpCtrl.text.trim().length;
     final pinLen = _newPinCtrl.text.trim().length;
-    final pinsMatch =
-        _confirmPinCtrl.text.isNotEmpty && _confirmPinCtrl.text == _newPinCtrl.text;
+    final pinsMatch = _confirmPinCtrl.text.trim().isNotEmpty &&
+        _confirmPinCtrl.text.trim() == _newPinCtrl.text.trim();
 
     return Card(
       child: Padding(
@@ -438,6 +449,7 @@ class _SecurityPinScreenState extends State<SecurityPinScreen> {
               TextFormField(
                 controller: _passwordCtrl,
                 obscureText: _obscurePassword,
+                inputFormatters: const [NoSpacesInputFormatter()],
                 decoration: InputDecoration(
                   labelText: 'Contraseña de acceso *',
                   prefixIcon: const Icon(Icons.lock_outline_rounded),

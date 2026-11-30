@@ -123,7 +123,7 @@ class RegisterParams extends Equatable {
         'municipio': municipio.trim(),
         'estado': estado,
         'codigoPostal': codigoPostal,
-        'password': password,
+        'password': password.trim(),
       };
 
   @override

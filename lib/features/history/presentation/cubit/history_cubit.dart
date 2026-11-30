@@ -198,7 +198,7 @@ class HistoryCubit extends Cubit<HistoryState> {
   }
 
   void setSearchQuery(String query) {
-    emit(state.copyWith(searchQuery: query));
+    emit(state.copyWith(searchQuery: query.trim()));
   }
 
   List<HistoryItem> _mergeWithLocalRejected(List<HistoryItem> backendItems) {

@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../core/config/app_config.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/validators/backend_validators.dart';
 import '../../../../core/widgets/app_alerts.dart';
 import '../../../../core/widgets/common_widgets.dart';
 import '../../../accounts/presentation/cubit/account_cubit.dart';
@@ -18,6 +19,7 @@ class CatalogScreen extends StatefulWidget {
 
 class _CatalogScreenState extends State<CatalogScreen> {
   final _searchCtrl = TextEditingController();
+  bool _isOpeningProduct = false;
 
   @override
   void initState() {
@@ -48,8 +50,11 @@ class _CatalogScreenState extends State<CatalogScreen> {
     }
   }
 
-  void _openProductDetail(CatalogProduct product) {
-    showModalBottomSheet<void>(
+  Future<void> _openProductDetail(CatalogProduct product) async {
+    if (_isOpeningProduct) return;
+    _isOpeningProduct = true;
+    try {
+      await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: context.gpCard,
@@ -163,6 +168,9 @@ class _CatalogScreenState extends State<CatalogScreen> {
         ),
       ),
     );
+    } finally {
+      _isOpeningProduct = false;
+    }
   }
 
   Widget _infoRow(BuildContext context, String label, String value) => Padding(
@@ -319,6 +327,10 @@ class _CatalogScreenState extends State<CatalogScreen> {
                     children: [
                       TextField(
                         controller: _searchCtrl,
+                        autocorrect: false,
+                        inputFormatters: const [
+                          NoLeadingWhitespaceInputFormatter(),
+                        ],
                         onChanged: (v) =>
                             context.read<CatalogCubit>().updateSearch(v),
                         decoration: InputDecoration(

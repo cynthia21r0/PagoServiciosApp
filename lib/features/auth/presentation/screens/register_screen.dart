@@ -27,6 +27,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
   final _formKey = GlobalKey<FormState>();
   final _nombreCtrl = TextEditingController();
+  final _segundoNombreCtrl = TextEditingController();
   final _paternoCtrl = TextEditingController();
   final _maternoCtrl = TextEditingController();
   final _curpCtrl = TextEditingController();
@@ -34,7 +35,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final _correoCtrl = TextEditingController();
   final _telefonoCtrl = TextEditingController();
   final _ocupacionCtrl = TextEditingController();
-  final _ingresoCtrl = TextEditingController();
   final _paisCtrl = TextEditingController(text: 'México');
   final _ciudadCtrl = TextEditingController();
   final _localidadCtrl = TextEditingController();
@@ -50,6 +50,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
   DateTime? _birthDate;
   String _sexo = 'MASCULINO';
   String _estadoCivil = 'SOLTERO';
+  double? _ingresoMensual;
   String _estado = 'CIUDAD_DE_MEXICO';
   bool _obscurePassword = true;
   bool _obscureConfirmPassword = true;
@@ -76,6 +77,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
     _postalService = widget.postalCodeService ?? PostalCodeService();
     _allControllers = [
       _nombreCtrl,
+      _segundoNombreCtrl,
       _paternoCtrl,
       _maternoCtrl,
       _curpCtrl,
@@ -83,7 +85,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
       _correoCtrl,
       _telefonoCtrl,
       _ocupacionCtrl,
-      _ingresoCtrl,
       _paisCtrl,
       _ciudadCtrl,
       _localidadCtrl,
@@ -216,8 +217,16 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
   List<String> _pendingFields() {
     final missing = <String>[];
-    if (BackendValidators.validateLettersOnlyText(_nombreCtrl.text, 'Nombre(s)') != null) {
-      missing.add('Nombre(s)');
+    if (BackendValidators.validateLettersOnlyText(_nombreCtrl.text, 'Primer nombre') != null) {
+      missing.add('Primer nombre');
+    }
+    if (BackendValidators.validateLettersOnlyText(
+          _segundoNombreCtrl.text,
+          'Segundo nombre',
+          required: false,
+        ) !=
+        null) {
+      missing.add('Segundo nombre');
     }
     if (BackendValidators.validateLettersOnlyText(_paternoCtrl.text, 'Apellido paterno') != null) {
       missing.add('Apellido paterno');
@@ -242,7 +251,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
         null) {
       missing.add('Ocupación');
     }
-    if (BackendValidators.validateMonthlyIncome(_ingresoCtrl.text, required: true) != null) {
+    if (_ingresoMensual == null) {
       missing.add('Ingreso mensual');
     }
     if (BackendValidators.validatePostalCode(_cpCtrl.text) != null) {
@@ -292,6 +301,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
   void _normalizeAllTextFields() {
     _nombreCtrl.text = BackendValidators.toTitleCase(_nombreCtrl.text);
+    _segundoNombreCtrl.text = BackendValidators.toTitleCase(_segundoNombreCtrl.text);
     _paternoCtrl.text = BackendValidators.toTitleCase(_paternoCtrl.text);
     _maternoCtrl.text = BackendValidators.toTitleCase(_maternoCtrl.text);
     _ocupacionCtrl.text = BackendValidators.toTitleCase(_ocupacionCtrl.text);
@@ -304,6 +314,12 @@ class _RegisterScreenState extends State<RegisterScreen> {
     _correoCtrl.text = _correoCtrl.text.trim().toLowerCase();
     _curpCtrl.text = _curpCtrl.text.trim().toUpperCase();
     _rfcCtrl.text = _rfcCtrl.text.trim().toUpperCase();
+    _telefonoCtrl.text = _telefonoCtrl.text.trim();
+    _numExtCtrl.text = _numExtCtrl.text.trim();
+    _numIntCtrl.text = _numIntCtrl.text.trim();
+    _cpCtrl.text = _cpCtrl.text.trim();
+    _passwordCtrl.text = _passwordCtrl.text.trim();
+    _confirmPasswordCtrl.text = _confirmPasswordCtrl.text.trim();
   }
 
   Future<void> _submit() async {
@@ -320,6 +336,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
     final params = RegisterParams(
       nombre: _nombreCtrl.text,
+      segundoNombre: _segundoNombreCtrl.text.trim().isEmpty
+          ? null
+          : _segundoNombreCtrl.text.trim(),
       apellidoPaterno: _paternoCtrl.text,
       apellidoMaterno: _maternoCtrl.text,
       fechaNacimiento: DateFormat('yyyy-MM-dd').format(_birthDate!),
@@ -330,7 +349,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
       sexo: _sexo,
       estadoCivil: _estadoCivil,
       ocupacion: _ocupacionCtrl.text,
-      ingresoMensual: double.tryParse(_ingresoCtrl.text.trim()),
+      ingresoMensual: _ingresoMensual,
       calle: _calleCtrl.text,
       numeroExterior: _numExtCtrl.text.trim(),
       numeroInterior:
@@ -407,26 +426,48 @@ class _RegisterScreenState extends State<RegisterScreen> {
                         subtitle:
                             'Usa tu nombre oficial (formato Nombre Propio, sin números).',
                         children: [
-                          TextFormField(
-                            controller: _nombreCtrl,
-                            textCapitalization: TextCapitalization.words,
-                            inputFormatters: [
-                              TitleCaseTextInputFormatter(allowNumbers: false),
-                            ],
-                            decoration: const InputDecoration(
-                              labelText: 'Nombre(s) *',
-                              hintText: 'Ej. María Fernanda',
+                          _responsiveRow(
+                            TextFormField(
+                              controller: _nombreCtrl,
+                              autocorrect: false,
+                              textCapitalization: TextCapitalization.words,
+                              inputFormatters: [
+                                TitleCaseTextInputFormatter(allowNumbers: false),
+                              ],
+                              decoration: const InputDecoration(
+                                labelText: 'Primer nombre *',
+                                hintText: 'Ej. María',
+                              ),
+                              validator: (v) =>
+                                  BackendValidators.validateLettersOnlyText(
+                                v,
+                                'Primer nombre',
+                              ),
                             ),
-                            validator: (v) =>
-                                BackendValidators.validateLettersOnlyText(
-                              v,
-                              'Nombre(s)',
+                            TextFormField(
+                              controller: _segundoNombreCtrl,
+                              autocorrect: false,
+                              textCapitalization: TextCapitalization.words,
+                              inputFormatters: [
+                                TitleCaseTextInputFormatter(allowNumbers: false),
+                              ],
+                              decoration: const InputDecoration(
+                                labelText: 'Segundo nombre (opcional)',
+                                hintText: 'Ej. Fernanda',
+                              ),
+                              validator: (v) =>
+                                  BackendValidators.validateLettersOnlyText(
+                                v,
+                                'Segundo nombre',
+                                required: false,
+                              ),
                             ),
                           ),
                           const SizedBox(height: 14),
                           _responsiveRow(
                             TextFormField(
                               controller: _paternoCtrl,
+                              autocorrect: false,
                               textCapitalization: TextCapitalization.words,
                               inputFormatters: [
                                 TitleCaseTextInputFormatter(allowNumbers: false),
@@ -443,6 +484,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                             ),
                             TextFormField(
                               controller: _maternoCtrl,
+                              autocorrect: false,
                               textCapitalization: TextCapitalization.words,
                               inputFormatters: [
                                 TitleCaseTextInputFormatter(allowNumbers: false),
@@ -572,6 +614,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                           _responsiveRow(
                             TextFormField(
                               controller: _ocupacionCtrl,
+                              autocorrect: false,
                               textCapitalization: TextCapitalization.words,
                               inputFormatters: [
                                 TitleCaseTextInputFormatter(allowNumbers: false),
@@ -587,22 +630,29 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                 max: 80,
                               ),
                             ),
-                            TextFormField(
-                              controller: _ingresoCtrl,
-                              keyboardType: const TextInputType.numberWithOptions(
-                                decimal: true,
-                              ),
-                              inputFormatters: [DecimalAmountInputFormatter()],
+                            DropdownButtonFormField<double>(
+                              initialValue: _ingresoMensual,
+                              isExpanded: true,
                               decoration: const InputDecoration(
                                 labelText: 'Ingreso mensual (MXN) *',
-                                hintText: 'Ej. 15000.00',
-                                prefixText: '\$ ',
+                                hintText: 'Selecciona un rango',
                               ),
-                              validator: (v) =>
-                                  BackendValidators.validateMonthlyIncome(
-                                v,
-                                required: true,
-                              ),
+                              items: BackendValidators.monthlyIncomeRanges
+                                  .map(
+                                    (r) => DropdownMenuItem<double>(
+                                      value: r.value,
+                                      child: Text(
+                                        r.label,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                  )
+                                  .toList(),
+                              validator: (v) => v == null
+                                  ? 'Selecciona un rango de ingreso mensual'
+                                  : null,
+                              onChanged: (v) =>
+                                  setState(() => _ingresoMensual = v),
                             ),
                           ),
                         ],
@@ -694,6 +744,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                           _responsiveRow(
                             TextFormField(
                               controller: _paisCtrl,
+                              autocorrect: false,
                               textCapitalization: TextCapitalization.words,
                               inputFormatters: [
                                 TitleCaseTextInputFormatter(allowNumbers: false),
@@ -730,6 +781,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                           _responsiveRow(
                             TextFormField(
                               controller: _municipioCtrl,
+                              autocorrect: false,
                               textCapitalization: TextCapitalization.words,
                               inputFormatters: [
                                 TitleCaseTextInputFormatter(allowNumbers: false),
@@ -746,12 +798,20 @@ class _RegisterScreenState extends State<RegisterScreen> {
                             ),
                             TextFormField(
                               controller: _ciudadCtrl,
+                              autocorrect: false,
                               textCapitalization: TextCapitalization.words,
                               inputFormatters: [
                                 TitleCaseTextInputFormatter(allowNumbers: false),
                               ],
                               decoration: const InputDecoration(
                                 labelText: 'Ciudad',
+                              ),
+                              validator: (v) =>
+                                  BackendValidators.validateLettersOnlyText(
+                                v,
+                                'Ciudad',
+                                required: false,
+                                max: 100,
                               ),
                             ),
                           ),
@@ -794,6 +854,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                           if (_manualColoniaMode)
                             TextFormField(
                               controller: _coloniaCtrl,
+                              autocorrect: false,
                               textCapitalization: TextCapitalization.words,
                               inputFormatters: [
                                 TitleCaseTextInputFormatter(allowNumbers: true),
@@ -811,6 +872,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                           const SizedBox(height: 14),
                           TextFormField(
                             controller: _localidadCtrl,
+                            autocorrect: false,
                             textCapitalization: TextCapitalization.words,
                             inputFormatters: [
                               TitleCaseTextInputFormatter(allowNumbers: false),
@@ -818,10 +880,18 @@ class _RegisterScreenState extends State<RegisterScreen> {
                             decoration: const InputDecoration(
                               labelText: 'Localidad / Zona (opcional)',
                             ),
+                            validator: (v) =>
+                                BackendValidators.validateLettersOnlyText(
+                              v,
+                              'Localidad',
+                              required: false,
+                              max: 100,
+                            ),
                           ),
                           const SizedBox(height: 14),
                           TextFormField(
                             controller: _calleCtrl,
+                            autocorrect: false,
                             textCapitalization: TextCapitalization.words,
                             inputFormatters: [
                               TitleCaseTextInputFormatter(allowNumbers: true),
@@ -892,7 +962,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
                             },
                             child: TextFormField(
                               controller: _correoCtrl,
+                              autocorrect: false,
                               keyboardType: TextInputType.emailAddress,
+                              inputFormatters: const [NoSpacesInputFormatter()],
                               decoration: InputDecoration(
                                 labelText: 'Correo electrónico *',
                                 hintText: 'usuario@correo.com',
@@ -959,6 +1031,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                             controller: _passwordCtrl,
                             obscureText: _obscurePassword,
                             maxLength: 12,
+                            inputFormatters: const [NoSpacesInputFormatter()],
                             decoration: InputDecoration(
                               labelText: 'Contraseña (8 a 12 caracteres) *',
                               counterText: '',
@@ -999,6 +1072,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                 label: 'Símbolo',
                                 met: pwStatus.hasSpecial,
                               ),
+                              ChecklistRequirement(
+                                label: 'Sin espacios',
+                                met: _passwordCtrl.text.isNotEmpty && pwStatus.noSpaces,
+                              ),
                             ],
                           ),
                           const SizedBox(height: 14),
@@ -1006,6 +1083,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                             controller: _confirmPasswordCtrl,
                             obscureText: _obscureConfirmPassword,
                             maxLength: 12,
+                            inputFormatters: const [NoSpacesInputFormatter()],
                             decoration: InputDecoration(
                               labelText: 'Confirmar contraseña *',
                               counterText: '',
