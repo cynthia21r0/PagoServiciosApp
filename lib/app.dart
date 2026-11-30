@@ -1,0 +1,205 @@
+import 'dart:async';
+import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:go_router/go_router.dart';
+import 'core/network/dio_client.dart';
+import 'core/security/secure_storage_service.dart';
+import 'core/theme/app_theme.dart';
+import 'features/accounts/data/account_repository.dart';
+import 'features/accounts/presentation/cubit/account_cubit.dart';
+import 'features/auth/data/datasources/auth_remote_datasource.dart';
+import 'features/auth/data/repositories/auth_repository_impl.dart';
+import 'features/auth/domain/usecases/auth_usecases.dart';
+import 'features/auth/presentation/cubit/auth_cubit.dart';
+import 'features/auth/presentation/screens/login_screen.dart';
+import 'features/auth/presentation/screens/register_screen.dart';
+import 'features/auth/presentation/screens/two_factor_screen.dart';
+import 'features/catalog/data/repositories/catalog_repository_impl.dart';
+import 'features/catalog/domain/entities/catalog_product.dart';
+import 'features/catalog/domain/repositories/catalog_repository.dart';
+import 'features/catalog/presentation/cubit/catalog_cubit.dart';
+import 'features/history/data/history_repository_impl.dart';
+import 'features/history/presentation/cubit/history_cubit.dart';
+import 'features/home/presentation/screens/home_shell_screen.dart';
+import 'features/purchases/data/purchase_repository_impl.dart';
+import 'features/purchases/presentation/cubit/purchase_cubit.dart';
+import 'features/purchases/presentation/screens/purchase_screen.dart';
+
+class GestoPagoApp extends StatefulWidget {
+  const GestoPagoApp({
+    super.key,
+    this.authCubitOverride,
+    this.accountCubitOverride,
+    this.catalogCubitOverride,
+    this.purchaseCubitOverride,
+    this.historyCubitOverride,
+  });
+
+  final AuthCubit? authCubitOverride;
+  final AccountCubit? accountCubitOverride;
+  final CatalogCubit? catalogCubitOverride;
+  final PurchaseCubit? purchaseCubitOverride;
+  final HistoryCubit? historyCubitOverride;
+
+  @override
+  State<GestoPagoApp> createState() => _GestoPagoAppState();
+}
+
+class _GestoPagoAppState extends State<GestoPagoApp> {
+  late final AuthCubit _authCubit;
+  late final AccountCubit _accountCubit;
+  late final CatalogCubit _catalogCubit;
+  late final PurchaseCubit _purchaseCubit;
+  late final HistoryCubit _historyCubit;
+  late final GoRouter _router;
+  late final _CubitRefreshListenable _refreshListenable;
+
+  @override
+  void initState() {
+    super.initState();
+
+    final storage = SecureStorageService();
+    final dioClient = DioClient(tokenStorage: storage);
+    final authRepo = AuthRepositoryImpl(
+      remoteDataSource: AuthRemoteDataSource(dioClient),
+      tokenStorage: storage,
+    );
+
+    _authCubit = widget.authCubitOverride ??
+        AuthCubit(
+          loginUseCase: LoginUseCase(authRepo),
+          validate2faUseCase: Validate2faUseCase(authRepo),
+          resendOtpUseCase: ResendOtpUseCase(authRepo),
+          verifySessionUseCase: VerifySessionUseCase(authRepo),
+          logoutUseCase: LogoutUseCase(authRepo),
+          registerUseCase: RegisterUseCase(authRepo),
+          requestPinOtpUseCase: RequestPinOtpUseCase(authRepo),
+          changePinUseCase: ChangePinUseCase(authRepo),
+        );
+
+    final catalogRepo = CatalogRepositoryImpl(dioClient);
+    final purchaseRepo = PurchaseRepositoryImpl(dioClient);
+    final historyRepo = HistoryRepositoryImpl(dioClient);
+    final accountRepo = AccountRepositoryImpl(dioClient);
+
+    _accountCubit = widget.accountCubitOverride ?? AccountCubit(accountRepo);
+    _catalogCubit = widget.catalogCubitOverride ?? CatalogCubit(GetCatalogUseCase(catalogRepo));
+    _purchaseCubit = widget.purchaseCubitOverride ??
+        PurchaseCubit(
+          executePurchaseUseCase: ExecutePurchaseUseCase(purchaseRepo),
+          getTicketUseCase: GetTicketUseCase(purchaseRepo),
+        );
+    _historyCubit = widget.historyCubitOverride ?? HistoryCubit(GetHistoryUseCase(historyRepo));
+
+    dioClient.setSessionExpiredCallback((reason) {
+      catalogRepo.clearCache();
+      _accountCubit.reset();
+      _catalogCubit.reset();
+      _historyCubit.reset();
+      _authCubit.handleSessionExpired(reason);
+    });
+
+    _refreshListenable = _CubitRefreshListenable(_authCubit.stream);
+
+    _router = GoRouter(
+      initialLocation: '/login',
+      refreshListenable: _refreshListenable,
+      redirect: (context, state) {
+        final authStatus = _authCubit.state.status;
+        final path = state.uri.path;
+        final isPublic = path == '/login' || path == '/register' || path == '/2fa';
+
+        if (authStatus == AuthStatus.authenticated) {
+          if (isPublic) return '/home';
+          return null;
+        }
+        if (authStatus == AuthStatus.requires2fa ||
+            authStatus == AuthStatus.sessionConflict) {
+          if (path != '/2fa') return '/2fa';
+          return null;
+        }
+        if (!isPublic) {
+          return '/login';
+        }
+        return null;
+      },
+      routes: [
+        GoRoute(
+          path: '/login',
+          builder: (_, _) => const LoginScreen(),
+        ),
+        GoRoute(
+          path: '/register',
+          builder: (_, _) => const RegisterScreen(),
+        ),
+        GoRoute(
+          path: '/2fa',
+          builder: (_, _) => const TwoFactorScreen(),
+        ),
+        GoRoute(
+          path: '/home',
+          builder: (_, _) => const HomeShellScreen(),
+        ),
+        GoRoute(
+          path: '/purchase',
+          builder: (_, state) {
+            final product = state.extra;
+            if (product is! CatalogProduct) {
+              return const HomeShellScreen();
+            }
+            return PurchaseScreen(product: product);
+          },
+        ),
+      ],
+    );
+
+    if (widget.authCubitOverride == null) {
+      _authCubit.checkSession();
+    }
+  }
+
+  @override
+  void dispose() {
+    _refreshListenable.dispose();
+    _router.dispose();
+    if (widget.authCubitOverride == null) _authCubit.close();
+    if (widget.accountCubitOverride == null) _accountCubit.close();
+    if (widget.catalogCubitOverride == null) _catalogCubit.close();
+    if (widget.purchaseCubitOverride == null) _purchaseCubit.close();
+    if (widget.historyCubitOverride == null) _historyCubit.close();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return MultiBlocProvider(
+      providers: [
+        BlocProvider.value(value: _authCubit),
+        BlocProvider.value(value: _accountCubit),
+        BlocProvider.value(value: _catalogCubit),
+        BlocProvider.value(value: _purchaseCubit),
+        BlocProvider.value(value: _historyCubit),
+      ],
+      child: MaterialApp.router(
+        title: 'GestoPago Bank',
+        debugShowCheckedModeBanner: false,
+        theme: AppTheme.darkTheme(),
+        routerConfig: _router,
+      ),
+    );
+  }
+}
+
+class _CubitRefreshListenable extends ChangeNotifier {
+  _CubitRefreshListenable(Stream<dynamic> stream) {
+    _sub = stream.asBroadcastStream().listen((_) => notifyListeners());
+  }
+
+  late final StreamSubscription<dynamic> _sub;
+
+  @override
+  void dispose() {
+    _sub.cancel();
+    super.dispose();
+  }
+}

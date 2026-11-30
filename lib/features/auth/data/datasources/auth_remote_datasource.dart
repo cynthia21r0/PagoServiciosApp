@@ -1,0 +1,134 @@
+import 'package:dio/dio.dart';
+import '../../../../core/constants/api_endpoints.dart';
+import '../../../../core/errors/app_exception.dart';
+import '../../../../core/network/dio_client.dart';
+import '../../domain/entities/auth_entities.dart';
+
+class AuthRemoteDataSource {
+  const AuthRemoteDataSource(this._client);
+
+  final DioClient _client;
+
+  Future<LoginChallenge> login({
+    required String email,
+    required String password,
+  }) async {
+    final response = await _client.post<Map<String, dynamic>>(
+      ApiEndpoints.login,
+      data: {'correo': email, 'password': password},
+      options: Options(extra: const {'skipAuth': true}),
+    );
+
+    final body = response.data;
+    if (body == null || body['preAuthToken'] == null) {
+      throw const UnexpectedServerException('Respuesta inválida del servidor al iniciar sesión.');
+    }
+
+    return LoginChallenge(
+      email: email,
+      preAuthToken: body['preAuthToken'].toString(),
+      message: body['mensaje']?.toString() ?? 'Verificación 2FA requerida.',
+      firstTime2fa: body['primerRegistro2FA'] == true,
+      activeSessionElsewhere: body['sesionActivaEnOtroDispositivo'] == true,
+      otpAuthUrl: body['otpAuthUrl']?.toString(),
+      totpSecret: body['totpSecret']?.toString(),
+      maskedPhone: body['telefonoEnmascarado']?.toString(),
+      maskedEmail: body['correoEnmascarado']?.toString(),
+    );
+  }
+
+  Future<String> validate2fa({
+    required String email,
+    required String otp,
+    required String preAuthToken,
+    required bool forceClosePreviousSession,
+  }) async {
+    final response = await _client.post<Map<String, dynamic>>(
+      ApiEndpoints.validate2fa,
+      data: {
+        'correo': email,
+        'otp': otp,
+        'forzarCierreSesion': forceClosePreviousSession,
+      },
+      options: Options(
+        headers: {'X-Pre-Auth-Token': preAuthToken},
+        extra: const {'skipAuth': true},
+      ),
+    );
+
+    final body = response.data;
+    final token = body?['token']?.toString();
+    if (token == null || token.isEmpty) {
+      throw const UnexpectedServerException('El servidor no devolvió un token de acceso válido.');
+    }
+    return token;
+  }
+
+  Future<String> resendEmailOtp({
+    required String email,
+    required String preAuthToken,
+  }) async {
+    final response = await _client.post<Map<String, dynamic>>(
+      ApiEndpoints.resendOtp,
+      data: {'correo': email},
+      options: Options(
+        headers: {'X-Pre-Auth-Token': preAuthToken},
+        extra: const {'skipAuth': true},
+      ),
+    );
+    return response.data?['mensaje']?.toString() ?? 'Código enviado a tu correo.';
+  }
+
+  Future<Map<String, dynamic>> verifySession() async {
+    final response = await _client.get<Map<String, dynamic>>(ApiEndpoints.verifySession);
+    if (response.data == null) {
+      throw const SessionExpiredException('Sesión inválida.');
+    }
+    return response.data!;
+  }
+
+  Future<void> logout() async {
+    await _client.post<Map<String, dynamic>>(ApiEndpoints.logout);
+  }
+
+  Future<bool> isEmailAvailable(String email) async {
+    final response = await _client.get<Map<String, dynamic>>(
+      ApiEndpoints.checkEmail,
+      queryParameters: {'correo': email},
+      options: Options(extra: const {'skipAuth': true}),
+    );
+    return response.data?['disponible'] == true;
+  }
+
+  Future<RegistrationResult> register(RegisterParams params) async {
+    final response = await _client.post<Map<String, dynamic>>(
+      ApiEndpoints.register,
+      data: params.toJson(),
+      options: Options(extra: const {'skipAuth': true}),
+    );
+    final body = response.data ?? const {};
+    return RegistrationResult(
+      message: body['mensaje']?.toString() ?? 'Registro exitoso',
+      accountNumber: body['numeroCuenta']?.toString() ?? '',
+      initialBalance: (body['saldoInicial'] as num?)?.toDouble() ?? 0.0,
+      email: body['correo']?.toString() ?? params.correo,
+    );
+  }
+
+  Future<String> requestPinOtp() async {
+    final response = await _client.post<Map<String, dynamic>>(ApiEndpoints.requestPinOtp);
+    return response.data?['mensaje']?.toString() ?? 'Código 2FA enviado a tu correo.';
+  }
+
+  Future<String> changePinSecure({
+    required String password,
+    required String otp,
+    required String newPin,
+  }) async {
+    final response = await _client.post<Map<String, dynamic>>(
+      ApiEndpoints.changePinSecure,
+      data: {'password': password, 'otp': otp, 'nuevoPin': newPin},
+    );
+    return response.data?['mensaje']?.toString() ?? 'NIP actualizado exitosamente.';
+  }
+}

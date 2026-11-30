@@ -1,0 +1,86 @@
+import '../../../../core/security/secure_storage_service.dart';
+import '../../domain/entities/auth_entities.dart';
+import '../../domain/repositories/auth_repository.dart';
+import '../datasources/auth_remote_datasource.dart';
+
+class AuthRepositoryImpl implements AuthRepository {
+  const AuthRepositoryImpl({
+    required AuthRemoteDataSource remoteDataSource,
+    required TokenStorage tokenStorage,
+  })  : _remote = remoteDataSource,
+        _storage = tokenStorage;
+
+  final AuthRemoteDataSource _remote;
+  final TokenStorage _storage;
+
+  @override
+  Future<LoginChallenge> login({
+    required String email,
+    required String password,
+  }) =>
+      _remote.login(email: email, password: password);
+
+  @override
+  Future<AuthSession> validate2fa({
+    required String email,
+    required String otp,
+    required String preAuthToken,
+    bool forceClosePreviousSession = false,
+  }) async {
+    final token = await _remote.validate2fa(
+      email: email,
+      otp: otp,
+      preAuthToken: preAuthToken,
+      forceClosePreviousSession: forceClosePreviousSession,
+    );
+    await _storage.saveAccessToken(token);
+    await _storage.saveUserEmail(email);
+    return AuthSession(email: email, token: token);
+  }
+
+  @override
+  Future<String> resendEmailOtp({
+    required String email,
+    required String preAuthToken,
+  }) =>
+      _remote.resendEmailOtp(email: email, preAuthToken: preAuthToken);
+
+  @override
+  Future<AuthSession?> verifyCurrentSession() async {
+    final token = await _storage.getAccessToken();
+    if (token == null || token.isEmpty) {
+      return null;
+    }
+    final data = await _remote.verifySession();
+    final email = data['correo']?.toString() ?? (await _storage.getUserEmail()) ?? '';
+    final hasPin = data['tienePin'] == true;
+    await _storage.saveUserEmail(email);
+    return AuthSession(email: email, token: token, hasPin: hasPin);
+  }
+
+  @override
+  Future<void> logout() async {
+    try {
+      await _remote.logout();
+    } finally {
+      await _storage.clearSession();
+    }
+  }
+
+  @override
+  Future<bool> isEmailAvailable(String email) => _remote.isEmailAvailable(email);
+
+  @override
+  Future<RegistrationResult> register(RegisterParams params) => _remote.register(params);
+
+  @override
+  Future<String> requestPinOtp() => _remote.requestPinOtp();
+
+  @override
+  Future<String> changePinSecure({
+    required String password,
+    required String otp,
+    required String newPin,
+  }) =>
+      _remote.changePinSecure(password: password, otp: otp, newPin: newPin);
+}
