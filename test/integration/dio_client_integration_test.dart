@@ -13,6 +13,7 @@ import 'package:gestopago_mobile/features/purchases/domain/entities/purchase_ent
 class InMemoryTokenStorage implements TokenStorage {
   String? _token;
   String? _email;
+  String? _themeMode;
   final String _deviceId = 'mobile-test-device-1';
 
   @override
@@ -28,10 +29,16 @@ class InMemoryTokenStorage implements TokenStorage {
   Future<String> getOrCreateDeviceId() async => _deviceId;
 
   @override
+  Future<String?> getThemeMode() async => _themeMode;
+
+  @override
   Future<String?> getUserEmail() async => _email;
 
   @override
   Future<void> saveAccessToken(String token) async => _token = token;
+
+  @override
+  Future<void> saveThemeMode(String mode) async => _themeMode = mode;
 
   @override
   Future<void> saveUserEmail(String email) async => _email = email;
@@ -66,7 +73,8 @@ ResponseBody jsonResponse(Object payload, int statusCode) {
 
 void main() {
   group('Integracion HTTP con DioClient y repositorios', () {
-    test('inyecta Authorization + X-Device-Id y cachea catalogo evitando llamadas repetidas', () async {
+    test('inyecta Authorization + X-Device-Id y cachea catalogo evitando llamadas repetidas',
+        () async {
       final storage = InMemoryTokenStorage();
       await storage.saveAccessToken('jwt-activo-123');
       int calls = 0;
@@ -105,7 +113,8 @@ void main() {
       expect(capturedDevice, 'mobile-test-device-1');
     });
 
-    test('401 en endpoint protegido dispara callback de sesion expirada y limpia tokens', () async {
+    test('401 en endpoint protegido dispara callback de sesion expirada y limpia tokens',
+        () async {
       final storage = InMemoryTokenStorage();
       await storage.saveAccessToken('jwt-expulsado');
       String? expiredReason;
@@ -117,7 +126,8 @@ void main() {
       );
       client.dio.httpClientAdapter = StubHttpAdapter((_) async {
         return jsonResponse({
-          'mensaje': 'Tu sesión ha sido cerrada porque se inició sesión en otro dispositivo',
+          'mensaje':
+              'Tu sesión ha sido cerrada porque se inició sesión en otro dispositivo',
           'status': 401,
         }, 401);
       });
@@ -131,7 +141,44 @@ void main() {
       expect(await storage.getAccessToken(), isNull);
     });
 
-    test('compra exitosa parsea TransaccionResponseDTO y 422 lanza ProviderRejectedException', () async {
+    test('401 por PIN incorrecto en /transacciones/pagar NO cierra la sesion',
+        () async {
+      final storage = InMemoryTokenStorage();
+      await storage.saveAccessToken('jwt-activo-pin');
+      String? expiredReason;
+
+      final client = DioClient(
+        tokenStorage: storage,
+        baseUrl: 'http://localhost:8081',
+        onSessionExpired: (reason) => expiredReason = reason,
+      );
+      client.dio.httpClientAdapter = StubHttpAdapter((_) async {
+        return jsonResponse({
+          'mensaje': 'El password o PIN de autorizacion es incorrecto',
+          'status': 401,
+        }, 401);
+      });
+
+      final repo = PurchaseRepositoryImpl(client);
+      const req = PurchaseRequest(
+        numeroCuenta: '0000000001',
+        idProducto: '582',
+        idServicio: '133',
+        telefonoOreferencia: '5512345678',
+        passwordOPin: '0000',
+        claveIdempotencia: '6f1c2b3a-1111-4222-8333-444455556666',
+      );
+
+      await expectLater(
+        repo.executePurchase(req),
+        throwsA(isA<UnauthorizedException>()),
+      );
+      expect(expiredReason, isNull);
+      expect(await storage.getAccessToken(), 'jwt-activo-pin');
+    });
+
+    test('compra exitosa parsea TransaccionResponseDTO y 422 lanza ProviderRejectedException',
+        () async {
       final storage = InMemoryTokenStorage();
       await storage.saveAccessToken('jwt-valido');
       int call = 0;

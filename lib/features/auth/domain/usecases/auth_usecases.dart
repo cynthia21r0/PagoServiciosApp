@@ -81,3 +81,11 @@ class ChangePinUseCase {
         newPin: newPin.trim(),
       );
 }
+
+class CheckEmailAvailableUseCase {
+  const CheckEmailAvailableUseCase(this._repository);
+  final AuthRepository _repository;
+
+  Future<bool> call(String email) =>
+      _repository.isEmailAvailable(email.trim().toLowerCase());
+}

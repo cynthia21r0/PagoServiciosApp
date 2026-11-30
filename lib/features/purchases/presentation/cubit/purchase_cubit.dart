@@ -92,6 +92,10 @@ class PurchaseCubit extends Cubit<PurchaseState> {
     emit(PurchaseState(idempotencyKey: _uuid.v4()));
   }
 
+  void reset() {
+    emit(PurchaseState(idempotencyKey: _uuid.v4()));
+  }
+
   Future<void> submitPurchase({
     required String numeroCuenta,
     required String idProducto,

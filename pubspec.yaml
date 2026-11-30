@@ -1,5 +1,5 @@
 name: gestopago_mobile
-description: Ecosistema de comercio digital GestoPago Bank — Aplicación móvil empresarial (Clean Architecture + Cubit + Dio).
+description: Ecosistema de comercio digital GestoPago Banco Digital — Aplicación móvil empresarial (Clean Architecture + Cubit + Dio).
 publish_to: 'none'
 version: 1.0.0+1
 
@@ -28,3 +28,5 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/images/app_logo.png

@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/validators/backend_validators.dart';
+import '../../../../core/widgets/app_alerts.dart';
 import '../../../../core/widgets/common_widgets.dart';
 import '../cubit/auth_cubit.dart';
 
@@ -27,9 +28,13 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   void _submit() {
+    final trimmedEmail = _emailCtrl.text.trim();
+    if (_emailCtrl.text != trimmedEmail) {
+      _emailCtrl.text = trimmedEmail;
+    }
     if (!(_formKey.currentState?.validate() ?? false)) return;
     context.read<AuthCubit>().login(
-          email: _emailCtrl.text,
+          email: trimmedEmail,
           password: _passwordCtrl.text,
         );
   }
@@ -45,82 +50,89 @@ class _LoginScreenState extends State<LoginScreen> {
               context.go('/2fa');
             } else if (state.status == AuthStatus.authenticated) {
               context.go('/home');
+            } else if (state.errorMessage != null && !state.isBusy) {
+              AppAlerts.toast(
+                context,
+                message: state.errorMessage!,
+                kind: AlertKind.error,
+              );
             }
           },
           builder: (context, state) {
             return SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 32),
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
               child: ResponsiveBox(
-                maxWidth: 440,
+                maxWidth: 460,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const SizedBox(height: 16),
-                    Center(
-                      child: Container(
-                        padding: const EdgeInsets.all(16),
-                        decoration: BoxDecoration(
-                          color: AppTheme.primary.withValues(alpha: 0.14),
-                          borderRadius: BorderRadius.circular(20),
-                          border: Border.all(
-                            color: AppTheme.primary.withValues(alpha: 0.35),
-                          ),
-                        ),
-                        child: const Icon(
-                          Icons.account_balance_wallet_rounded,
-                          color: AppTheme.primaryLight,
-                          size: 40,
-                        ),
+                    const Row(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: [ThemeToggleButton()],
+                    ),
+                    const SizedBox(height: 4),
+                    const Center(
+                      child: BrandLogo(size: 62, borderRadius: 16),
+                    ),
+                    const SizedBox(height: 14),
+                    Text(
+                      'GestoPago Banco Digital',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 25,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: -0.3,
+                        color: context.gpTextPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'App móvil segura de banca y comercio digital',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: context.gpTextSecondary,
+                        fontSize: 14.5,
                       ),
                     ),
                     const SizedBox(height: 20),
-                    const Text(
-                      'GestoPago Bank',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: 26,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 0.4,
-                        color: AppTheme.textPrimary,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    const Text(
-                      'Portal móvil seguro de comercio digital y pagos',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(color: AppTheme.textSecondary, fontSize: 14),
-                    ),
-                    const SizedBox(height: 28),
                     Card(
                       child: Padding(
-                        padding: const EdgeInsets.all(22),
+                        padding: const EdgeInsets.all(24),
                         child: Form(
                           key: _formKey,
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              const Text(
+                              Text(
                                 'Iniciar sesión',
                                 style: TextStyle(
-                                  fontSize: 19,
-                                  fontWeight: FontWeight.w700,
+                                  fontSize: 21,
+                                  fontWeight: FontWeight.w800,
+                                  color: context.gpTextPrimary,
                                 ),
                               ),
                               const SizedBox(height: 6),
-                              const Text(
-                                'Usa las mismas credenciales de tu cuenta web. Solo se permite una sesión activa a la vez.',
+                              Text(
+                                'Usa las mismas credenciales de tu portal web. Solo se permite una sesión activa a la vez.',
                                 style: TextStyle(
-                                  color: AppTheme.textSecondary,
-                                  fontSize: 12.5,
+                                  color: context.gpTextSecondary,
+                                  fontSize: 14,
+                                  height: 1.4,
                                 ),
                               ),
-                              const SizedBox(height: 18),
+                              const SizedBox(height: 20),
                               if (state.errorMessage != null) ...[
-                                FeedbackBanner(message: state.errorMessage!, isError: true),
+                                FeedbackBanner(
+                                  message: state.errorMessage!,
+                                  isError: true,
+                                ),
                                 const SizedBox(height: 16),
                               ],
                               if (state.infoMessage != null) ...[
-                                FeedbackBanner(message: state.infoMessage!, isError: false),
+                                FeedbackBanner(
+                                  message: state.infoMessage!,
+                                  isError: false,
+                                ),
                                 const SizedBox(height: 16),
                               ],
                               TextFormField(
@@ -130,7 +142,8 @@ class _LoginScreenState extends State<LoginScreen> {
                                 autofillHints: const [AutofillHints.email],
                                 textInputAction: TextInputAction.next,
                                 decoration: const InputDecoration(
-                                  labelText: 'Correo electrónico',
+                                  labelText: 'Correo electrónico *',
+                                  hintText: 'usuario@correo.com',
                                   prefixIcon: Icon(Icons.email_outlined),
                                 ),
                                 validator: BackendValidators.validateEmail,
@@ -144,17 +157,21 @@ class _LoginScreenState extends State<LoginScreen> {
                                 textInputAction: TextInputAction.done,
                                 onFieldSubmitted: (_) => _submit(),
                                 decoration: InputDecoration(
-                                  labelText: 'Contraseña',
-                                  prefixIcon: const Icon(Icons.lock_outline),
+                                  labelText: 'Contraseña *',
+                                  hintText: 'Ingresa tu contraseña',
+                                  prefixIcon: const Icon(Icons.lock_outline_rounded),
                                   suffixIcon: IconButton(
-                                    tooltip: _obscurePassword ? 'Mostrar' : 'Ocultar',
+                                    tooltip: _obscurePassword
+                                        ? 'Mostrar contraseña'
+                                        : 'Ocultar contraseña',
                                     icon: Icon(
                                       _obscurePassword
                                           ? Icons.visibility_outlined
                                           : Icons.visibility_off_outlined,
                                     ),
-                                    onPressed: () =>
-                                        setState(() => _obscurePassword = !_obscurePassword),
+                                    onPressed: () => setState(
+                                      () => _obscurePassword = !_obscurePassword,
+                                    ),
                                   ),
                                 ),
                                 validator: BackendValidators.validateLoginPassword,
@@ -167,10 +184,25 @@ class _LoginScreenState extends State<LoginScreen> {
                                 isLoading: state.isBusy,
                                 onPressed: _submit,
                               ),
-                              const SizedBox(height: 14),
-                              TextButton(
-                                onPressed: state.isBusy ? null : () => context.push('/register'),
-                                child: const Text('¿No tienes cuenta? Crear cuenta ahora'),
+                              const SizedBox(height: 12),
+                              Wrap(
+                                alignment: WrapAlignment.center,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                children: [
+                                  Text(
+                                    '¿Aún no tienes cuenta?',
+                                    style: TextStyle(
+                                      color: context.gpTextSecondary,
+                                      fontSize: 14.5,
+                                    ),
+                                  ),
+                                  TextButton(
+                                    onPressed: state.isBusy
+                                        ? null
+                                        : () => context.push('/register'),
+                                    child: const Text('Crear cuenta'),
+                                  ),
+                                ],
                               ),
                             ],
                           ),

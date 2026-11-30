@@ -153,7 +153,7 @@ class TransactionTicket extends Equatable {
             : null,
         estatus: json['estatus']?.toString() ?? '',
         leyenda: json['leyenda']?.toString(),
-        emisor: json['emisor']?.toString() ?? 'GestoPago Bank',
+        emisor: json['emisor']?.toString() ?? 'GestoPago Banco Digital',
       );
 
   @override

@@ -7,6 +7,8 @@ abstract class TokenStorage {
   Future<String?> getUserEmail();
   Future<void> saveUserEmail(String email);
   Future<String> getOrCreateDeviceId();
+  Future<String?> getThemeMode();
+  Future<void> saveThemeMode(String mode);
   Future<void> clearSession();
 }
 
@@ -21,6 +23,7 @@ class SecureStorageService implements TokenStorage {
   static const String _keyAccessToken = 'gp_access_token';
   static const String _keyUserEmail = 'gp_user_email';
   static const String _keyDeviceId = 'gp_device_id';
+  static const String _keyThemeMode = 'gp_theme_mode';
 
   final FlutterSecureStorage _storage;
   final Uuid _uuid = const Uuid();
@@ -55,6 +58,13 @@ class SecureStorageService implements TokenStorage {
     _cachedDeviceId = generated;
     return generated;
   }
+
+  @override
+  Future<String?> getThemeMode() => _storage.read(key: _keyThemeMode);
+
+  @override
+  Future<void> saveThemeMode(String mode) =>
+      _storage.write(key: _keyThemeMode, value: mode);
 
   @override
   Future<void> clearSession() async {

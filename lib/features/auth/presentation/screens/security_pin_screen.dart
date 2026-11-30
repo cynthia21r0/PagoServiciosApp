@@ -1,9 +1,12 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import '../../../../core/config/app_config.dart';
 import '../../../../core/errors/app_exception.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/validators/backend_validators.dart';
+import '../../../../core/widgets/app_alerts.dart';
 import '../../../../core/widgets/common_widgets.dart';
 import '../../../accounts/presentation/cubit/account_cubit.dart';
 import '../cubit/auth_cubit.dart';
@@ -20,16 +23,107 @@ class _SecurityPinScreenState extends State<SecurityPinScreen> {
   final _passwordCtrl = TextEditingController();
   final _otpCtrl = TextEditingController();
   final _newPinCtrl = TextEditingController();
+  final _confirmPinCtrl = TextEditingController();
+
+  bool _obscurePassword = true;
+  bool _obscureNewPin = true;
+  bool _obscureConfirmPin = true;
   bool _isBusy = false;
+  bool _verifyingSession = false;
   String? _error;
   String? _success;
 
+  Timer? _cooldownTimer;
+  int _cooldownSeconds = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    for (final c in [_passwordCtrl, _otpCtrl, _newPinCtrl, _confirmPinCtrl]) {
+      c.addListener(_onFormChanged);
+    }
+  }
+
+  void _onFormChanged() {
+    if (mounted) setState(() {});
+  }
+
   @override
   void dispose() {
-    _passwordCtrl.dispose();
-    _otpCtrl.dispose();
-    _newPinCtrl.dispose();
+    _cooldownTimer?.cancel();
+    for (final c in [_passwordCtrl, _otpCtrl, _newPinCtrl, _confirmPinCtrl]) {
+      c.removeListener(_onFormChanged);
+      c.dispose();
+    }
     super.dispose();
+  }
+
+  bool get _canSubmitPin {
+    if (_isBusy) return false;
+    return BackendValidators.validateLoginPassword(_passwordCtrl.text) == null &&
+        BackendValidators.validateOtp(_otpCtrl.text) == null &&
+        BackendValidators.validatePin4(_newPinCtrl.text) == null &&
+        BackendValidators.validateConfirmPin4(
+              _confirmPinCtrl.text,
+              _newPinCtrl.text,
+            ) ==
+            null;
+  }
+
+  void _startCooldown() {
+    _cooldownTimer?.cancel();
+    setState(() => _cooldownSeconds = AppConfig.otpCooldownSeconds);
+    _cooldownTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
+      if (_cooldownSeconds <= 1) {
+        timer.cancel();
+        setState(() => _cooldownSeconds = 0);
+      } else {
+        setState(() => _cooldownSeconds--);
+      }
+    });
+  }
+
+  Future<void> _verifySession() async {
+    setState(() => _verifyingSession = true);
+    try {
+      final session = await context.read<AuthCubit>().verifySessionWithServer();
+      if (!mounted) return;
+      if (session != null) {
+        await AppAlerts.success(
+          context,
+          title: 'Sesión verificada',
+          message:
+              'Tu sesión en el servidor sigue activa y exclusiva para ${session.email}.',
+        );
+      }
+    } on AppException catch (e) {
+      if (!mounted) return;
+      await AppAlerts.error(
+        context,
+        title: 'Sesión no válida',
+        message: e.message,
+      );
+    } finally {
+      if (mounted) setState(() => _verifyingSession = false);
+    }
+  }
+
+  Future<void> _confirmLogout() async {
+    final confirmed = await AppAlerts.confirm(
+      context,
+      title: '¿Cerrar sesión?',
+      message:
+          'Se cerrará tu sesión activa en este dispositivo y se invalidará el token actual.',
+      confirmLabel: 'Cerrar sesión',
+      cancelLabel: 'Seguir aquí',
+      isDanger: true,
+    );
+    if (!confirmed || !mounted) return;
+    await context.read<AuthCubit>().logout();
   }
 
   Future<void> _requestOtp() async {
@@ -40,10 +134,16 @@ class _SecurityPinScreenState extends State<SecurityPinScreen> {
     });
     try {
       final msg = await context.read<AuthCubit>().requestPinOtp();
+      if (!mounted) return;
       setState(() => _success = msg);
+      _startCooldown();
+      AppAlerts.toast(context, message: msg, kind: AlertKind.success);
     } on AppException catch (e) {
+      if (!mounted) return;
       setState(() => _error = e.message);
+      AppAlerts.toast(context, message: e.message, kind: AlertKind.error);
     } catch (_) {
+      if (!mounted) return;
       setState(() => _error = 'No se pudo solicitar el código 2FA.');
     } finally {
       if (mounted) setState(() => _isBusy = false);
@@ -51,7 +151,19 @@ class _SecurityPinScreenState extends State<SecurityPinScreen> {
   }
 
   Future<void> _changePin() async {
-    if (!(_formKey.currentState?.validate() ?? false)) return;
+    if (!(_formKey.currentState?.validate() ?? false) || !_canSubmitPin) return;
+
+    final confirmed = await AppAlerts.confirm(
+      context,
+      title: 'Confirmar cambio de NIP',
+      message:
+          '¿Deseas actualizar tu NIP transaccional de 4 dígitos? Deberás usar el nuevo NIP en tus próximas compras.',
+      confirmLabel: 'Sí, actualizar NIP',
+      cancelLabel: 'Cancelar',
+      kind: AlertKind.info,
+    );
+    if (!confirmed || !mounted) return;
+
     setState(() {
       _isBusy = true;
       _error = null;
@@ -66,10 +178,24 @@ class _SecurityPinScreenState extends State<SecurityPinScreen> {
       _passwordCtrl.clear();
       _otpCtrl.clear();
       _newPinCtrl.clear();
+      _confirmPinCtrl.clear();
+      if (!mounted) return;
       setState(() => _success = msg);
+      await AppAlerts.success(
+        context,
+        title: 'NIP actualizado',
+        message: msg,
+      );
     } on AppException catch (e) {
+      if (!mounted) return;
       setState(() => _error = e.message);
+      await AppAlerts.error(
+        context,
+        title: 'No se pudo actualizar el NIP',
+        message: e.message,
+      );
     } catch (_) {
+      if (!mounted) return;
       setState(() => _error = 'No se pudo actualizar el NIP.');
     } finally {
       if (mounted) setState(() => _isBusy = false);
@@ -82,137 +208,340 @@ class _SecurityPinScreenState extends State<SecurityPinScreen> {
     final accountState = context.watch<AccountCubit>().state;
 
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(18),
       child: ResponsiveBox(
-        maxWidth: 560,
+        maxWidth: 1080,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final isWide = constraints.maxWidth >= 800;
+            final sessionCard = _buildSessionCard(context, authState, accountState);
+            final pinCard = _buildChangePinCard(context);
+
+            if (isWide) {
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(flex: 5, child: sessionCard),
+                  const SizedBox(width: 20),
+                  Expanded(flex: 7, child: pinCard),
+                ],
+              );
+            }
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                sessionCard,
+                const SizedBox(height: 18),
+                pinCard,
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSessionCard(
+    BuildContext context,
+    AuthState authState,
+    AccountState accountState,
+  ) {
+    final acc = accountState.selectedAccount;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(22),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(18),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Row(
-                      children: [
-                        Icon(Icons.verified_user_rounded, color: AppTheme.success),
-                        SizedBox(width: 8),
-                        Text(
-                          'Sesión activa segura',
-                          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-                    Text(
-                      'Usuario: ${authState.session?.email ?? "—"}',
-                      style: const TextStyle(color: AppTheme.textSecondary),
-                    ),
-                    if (accountState.selectedAccount != null) ...[
-                      const SizedBox(height: 4),
-                      Text(
-                        'Cuenta principal: ${accountState.selectedAccount!.numeroCuenta} (${accountState.selectedAccount!.estatus})',
-                        style: const TextStyle(color: AppTheme.textSecondary),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        'Saldo disponible: ${Formatters.currency(accountState.selectedAccount!.saldo)}',
-                        style: const TextStyle(
-                          color: AppTheme.primaryLight,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ],
-                    const SizedBox(height: 16),
-                    PrimaryActionButton(
-                      label: 'Cerrar sesión de forma segura',
-                      icon: Icons.logout_rounded,
-                      backgroundColor: AppTheme.danger,
-                      isLoading: authState.isBusy,
-                      onPressed: () => context.read<AuthCubit>().logout(),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(height: 18),
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(18),
-                child: Form(
-                  key: _formKey,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      const Text(
-                        'Cambiar NIP transaccional (con 2FA)',
-                        style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
-                      ),
-                      const SizedBox(height: 6),
-                      const Text(
-                        'Requiere tu contraseña de acceso y un código 2FA (TOTP o enviado por correo).',
-                        style: TextStyle(color: AppTheme.textSecondary, fontSize: 13),
-                      ),
-                      const SizedBox(height: 14),
-                      if (_error != null) ...[
-                        FeedbackBanner(message: _error!, isError: true),
-                        const SizedBox(height: 12),
-                      ],
-                      if (_success != null) ...[
-                        FeedbackBanner(message: _success!, isError: false),
-                        const SizedBox(height: 12),
-                      ],
-                      OutlinedButton.icon(
-                        onPressed: _isBusy ? null : _requestOtp,
-                        icon: const Icon(Icons.email_outlined, size: 18),
-                        label: const Text('Solicitar código 2FA por correo'),
-                      ),
-                      const SizedBox(height: 14),
-                      TextFormField(
-                        controller: _passwordCtrl,
-                        obscureText: true,
-                        decoration: const InputDecoration(labelText: 'Contraseña de acceso'),
-                        validator: BackendValidators.validateLoginPassword,
-                      ),
-                      const SizedBox(height: 12),
-                      TextFormField(
-                        controller: _otpCtrl,
-                        keyboardType: TextInputType.number,
-                        maxLength: 6,
-                        inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                        decoration: const InputDecoration(
-                          labelText: 'Código 2FA (6 dígitos)',
-                          counterText: '',
-                        ),
-                        validator: BackendValidators.validateOtp,
-                      ),
-                      const SizedBox(height: 12),
-                      TextFormField(
-                        controller: _newPinCtrl,
-                        obscureText: true,
-                        keyboardType: TextInputType.number,
-                        maxLength: 4,
-                        inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                        decoration: const InputDecoration(
-                          labelText: 'Nuevo NIP (4 dígitos)',
-                          counterText: '',
-                        ),
-                        validator: BackendValidators.validatePin4,
-                      ),
-                      const SizedBox(height: 16),
-                      PrimaryActionButton(
-                        label: 'Actualizar NIP',
-                        icon: Icons.pin_outlined,
-                        isLoading: _isBusy,
-                        onPressed: _changePin,
-                      ),
-                    ],
+            Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: context.gpSuccess.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Icon(
+                    Icons.verified_user_rounded,
+                    color: context.gpSuccess,
+                    size: 24,
                   ),
                 ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    'Sesión activa y cuenta bancaria',
+                    style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w800,
+                      color: context.gpTextPrimary,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            Text(
+              'Usuario autenticado:',
+              style: TextStyle(fontSize: 13.5, color: context.gpTextSecondary),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              authState.session?.email ?? '—',
+              style: TextStyle(
+                fontSize: 15.5,
+                fontWeight: FontWeight.w700,
+                color: context.gpTextPrimary,
               ),
             ),
+            if (acc != null) ...[
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Flexible(
+                    child: Text(
+                      'Cuenta: ${acc.numeroCuenta}',
+                      style: TextStyle(
+                        fontSize: 15,
+                        color: context.gpTextSecondary,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 3,
+                    ),
+                    decoration: BoxDecoration(
+                      color: context.gpSuccess.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: Text(
+                      acc.estatus,
+                      style: TextStyle(
+                        color: context.gpSuccess,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Saldo disponible: ${Formatters.currency(acc.saldo)}',
+                style: TextStyle(
+                  color: context.gpPrimary,
+                  fontSize: 18,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ],
+            const SizedBox(height: 20),
+            OutlinedButton.icon(
+              onPressed: _verifyingSession ? null : _verifySession,
+              icon: _verifyingSession
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.shield_outlined, size: 19),
+              label: const Text('Verificar sesión con servidor'),
+            ),
+            const SizedBox(height: 12),
+            PrimaryActionButton(
+              label: 'Cerrar sesión de forma segura',
+              icon: Icons.logout_rounded,
+              backgroundColor: AppTheme.danger,
+              isLoading: authState.isBusy,
+              onPressed: _confirmLogout,
+            ),
           ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildChangePinCard(BuildContext context) {
+    final otpLen = _otpCtrl.text.trim().length;
+    final pinLen = _newPinCtrl.text.trim().length;
+    final pinsMatch =
+        _confirmPinCtrl.text.isNotEmpty && _confirmPinCtrl.text == _newPinCtrl.text;
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(22),
+        child: Form(
+          key: _formKey,
+          autovalidateMode: AutovalidateMode.onUserInteraction,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: context.gpPrimarySoft,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Icon(
+                      Icons.pin_outlined,
+                      color: context.gpPrimary,
+                      size: 24,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      'Cambiar NIP transaccional (con 2FA)',
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w800,
+                        color: context.gpTextPrimary,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Protegido mediante contraseña de acceso y código de verificación 2FA (TOTP o correo).',
+                style: TextStyle(
+                  color: context.gpTextSecondary,
+                  fontSize: 14,
+                  height: 1.4,
+                ),
+              ),
+              const SizedBox(height: 16),
+              if (_error != null) ...[
+                FeedbackBanner(message: _error!, isError: true),
+                const SizedBox(height: 14),
+              ],
+              if (_success != null) ...[
+                FeedbackBanner(message: _success!, isError: false),
+                const SizedBox(height: 14),
+              ],
+              OutlinedButton.icon(
+                onPressed: (_isBusy || _cooldownSeconds > 0) ? null : _requestOtp,
+                icon: const Icon(Icons.email_outlined, size: 19),
+                label: Text(
+                  _cooldownSeconds > 0
+                      ? 'Reenviar código 2FA por correo (${_cooldownSeconds}s)'
+                      : 'Solicitar código 2FA por correo',
+                ),
+              ),
+              const SizedBox(height: 16),
+              TextFormField(
+                controller: _passwordCtrl,
+                obscureText: _obscurePassword,
+                decoration: InputDecoration(
+                  labelText: 'Contraseña de acceso *',
+                  prefixIcon: const Icon(Icons.lock_outline_rounded),
+                  suffixIcon: IconButton(
+                    tooltip: _obscurePassword ? 'Mostrar' : 'Ocultar',
+                    icon: Icon(
+                      _obscurePassword
+                          ? Icons.visibility_outlined
+                          : Icons.visibility_off_outlined,
+                    ),
+                    onPressed: () =>
+                        setState(() => _obscurePassword = !_obscurePassword),
+                  ),
+                ),
+                validator: BackendValidators.validateLoginPassword,
+              ),
+              const SizedBox(height: 14),
+              TextFormField(
+                controller: _otpCtrl,
+                keyboardType: TextInputType.number,
+                maxLength: 6,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                decoration: InputDecoration(
+                  labelText: 'Código 2FA (6 dígitos) *',
+                  hintText: '000000',
+                  counterText: '',
+                  helperText: '$otpLen/6 dígitos numéricos',
+                  prefixIcon: const Icon(Icons.security_rounded),
+                ),
+                validator: BackendValidators.validateOtp,
+              ),
+              const SizedBox(height: 14),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: TextFormField(
+                      controller: _newPinCtrl,
+                      obscureText: _obscureNewPin,
+                      keyboardType: TextInputType.number,
+                      maxLength: 4,
+                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                      decoration: InputDecoration(
+                        labelText: 'Nuevo NIP (4 dígitos) *',
+                        counterText: '',
+                        helperText: '$pinLen/4 dígitos',
+                        suffixIcon: IconButton(
+                          tooltip: _obscureNewPin ? 'Mostrar' : 'Ocultar',
+                          icon: Icon(
+                            _obscureNewPin
+                                ? Icons.visibility_outlined
+                                : Icons.visibility_off_outlined,
+                            size: 20,
+                          ),
+                          onPressed: () =>
+                              setState(() => _obscureNewPin = !_obscureNewPin),
+                        ),
+                      ),
+                      validator: BackendValidators.validatePin4,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: TextFormField(
+                      controller: _confirmPinCtrl,
+                      obscureText: _obscureConfirmPin,
+                      keyboardType: TextInputType.number,
+                      maxLength: 4,
+                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                      decoration: InputDecoration(
+                        labelText: 'Confirmar NIP *',
+                        counterText: '',
+                        helperText: pinsMatch ? 'Coinciden ✓' : 'Repite tu NIP',
+                        suffixIcon: IconButton(
+                          tooltip: _obscureConfirmPin ? 'Mostrar' : 'Ocultar',
+                          icon: Icon(
+                            _obscureConfirmPin
+                                ? Icons.visibility_outlined
+                                : Icons.visibility_off_outlined,
+                            size: 20,
+                          ),
+                          onPressed: () => setState(
+                            () => _obscureConfirmPin = !_obscureConfirmPin,
+                          ),
+                        ),
+                      ),
+                      validator: (v) => BackendValidators.validateConfirmPin4(
+                        v,
+                        _newPinCtrl.text,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 20),
+              PrimaryActionButton(
+                key: const Key('update_pin_button'),
+                label: 'Actualizar NIP',
+                icon: Icons.key_rounded,
+                isLoading: _isBusy,
+                onPressed: _canSubmitPin ? _changePin : null,
+              ),
+            ],
+          ),
         ),
       ),
     );

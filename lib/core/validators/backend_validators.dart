@@ -1,4 +1,28 @@
+import 'package:flutter/services.dart';
 import '../config/app_config.dart';
+
+class PasswordChecklistStatus {
+  const PasswordChecklistStatus({
+    required this.lengthOk,
+    required this.hasUpper,
+    required this.hasLower,
+    required this.hasNumber,
+    required this.hasSpecial,
+    required this.noSpaces,
+  });
+
+  final bool lengthOk;
+  final bool hasUpper;
+  final bool hasLower;
+  final bool hasNumber;
+  final bool hasSpecial;
+  final bool noSpaces;
+
+  bool get hasDigit => hasNumber;
+
+  bool get allMet =>
+      lengthOk && hasUpper && hasLower && hasNumber && hasSpecial && noSpaces;
+}
 
 class BackendValidators {
   BackendValidators._();
@@ -7,15 +31,87 @@ class BackendValidators {
       RegExp(r'^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$');
   static final RegExp _passwordStrengthRegex =
       RegExp(r'^(?=.*[0-9])(?=.*[a-z])(?=.*[A-Z])(?=.*[@#$%^&+=!._\-*]).*$');
-  static final RegExp _phone10Regex = RegExp(r'^\d{10}$');
+  static final RegExp _phone10Regex = RegExp(r'^[1-9]\d{9}$');
   static final RegExp _pin4Regex = RegExp(r'^\d{4}$');
   static final RegExp _otp6Regex = RegExp(r'^\d{6}$');
+  static final RegExp _cp5Regex = RegExp(r'^\d{5}$');
+  static final RegExp _digitsOnlyRegex = RegExp(r'^\d+$');
+  static final RegExp _hasDigitsRegex = RegExp(r'\d');
+  static final RegExp _lettersOnlyRegex =
+      RegExp(r"^[A-Za-zÁÉÍÓÚÜÑáéíóúüñ'\-\s]+$");
+  static final RegExp _curpRegex = RegExp(
+    r'^[A-Z][AEIOUX][A-Z]{2}\d{2}(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])[HM][A-Z]{2}[B-DF-HJ-NP-TV-Z]{3}[A-Z0-9]\d$',
+  );
+  static final RegExp _rfcRegex = RegExp(
+    r'^[A-ZÑ&]{3,4}\d{2}(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])[A-Z0-9]{3}$',
+  );
   static final RegExp _accountRegex = RegExp(r'^[A-Za-z0-9-]{1,50}$');
   static final RegExp _referenceRegex = RegExp(r'^[A-Za-z0-9]{1,30}$');
   static final RegExp _uuidRegex = RegExp(
     r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
   );
   static final RegExp _amountFormatRegex = RegExp(r'^\d{1,8}(\.\d{1,2})?$');
+
+  static const Set<String> _lowercaseParticles = {
+    'de',
+    'del',
+    'la',
+    'las',
+    'los',
+    'y',
+    'e',
+    'en',
+    'a',
+    'al',
+  };
+
+  /// Converts text to Title Case while trimming and collapsing multiple spaces.
+  static String toTitleCase(String input) {
+    final cleaned = input.trim().replaceAll(RegExp(r'\s+'), ' ');
+    if (cleaned.isEmpty) return '';
+    final words = cleaned.split(' ');
+    final formatted = <String>[];
+    for (var i = 0; i < words.length; i++) {
+      final lower = words[i].toLowerCase();
+      if (lower.isEmpty) continue;
+      if (i > 0 && _lowercaseParticles.contains(lower)) {
+        formatted.add(lower);
+      } else {
+        formatted.add(lower[0].toUpperCase() + lower.substring(1));
+      }
+    }
+    return formatted.join(' ');
+  }
+
+  /// Preserves trailing space while typing interactively.
+  static String toTitleCaseLive(String input) {
+    if (input.isEmpty) return '';
+    final hasTrailingSpace = input.endsWith(' ');
+    final collapsed = input.replaceAll(RegExp(r'^\s+'), '').replaceAll(RegExp(r'\s+'), ' ');
+    if (collapsed.isEmpty) return '';
+    final trimmed = collapsed.trimRight();
+    final formatted = toTitleCase(trimmed);
+    return hasTrailingSpace ? '$formatted ' : formatted;
+  }
+
+  static bool hasDigits(String value) => _hasDigitsRegex.hasMatch(value);
+
+  static bool isValidTitleCase(String value) {
+    final trimmed = value.trim();
+    if (trimmed.isEmpty) return false;
+    return trimmed == toTitleCase(trimmed);
+  }
+
+  static PasswordChecklistStatus evaluatePasswordChecklist(String value) {
+    return PasswordChecklistStatus(
+      lengthOk: value.length >= 8 && value.length <= 12,
+      hasUpper: RegExp(r'[A-Z]').hasMatch(value),
+      hasLower: RegExp(r'[a-z]').hasMatch(value),
+      hasNumber: RegExp(r'[0-9]').hasMatch(value),
+      hasSpecial: RegExp(r'[@#$%^&+=!._\-*]').hasMatch(value),
+      noSpaces: !RegExp(r'\s').hasMatch(value),
+    );
+  }
 
   static String? validateEmail(String? value) {
     final v = value?.trim() ?? '';
@@ -43,7 +139,42 @@ class BackendValidators {
     return null;
   }
 
-  static String? validateRequiredText(String? value, String label, {int min = 2, int max = 50}) {
+  static String? validateConfirmPassword(String? value, String original) {
+    final v = value ?? '';
+    if (v.isEmpty) return 'Confirma tu contraseña';
+    if (v != original) return 'Las contraseñas no coinciden';
+    return null;
+  }
+
+  static String? validateLettersOnlyText(
+    String? value,
+    String label, {
+    int min = 2,
+    int max = 50,
+    bool required = true,
+  }) {
+    final v = value?.trim() ?? '';
+    if (v.isEmpty) {
+      return required ? '$label es obligatorio' : null;
+    }
+    if (_hasDigitsRegex.hasMatch(v)) {
+      return '$label no puede contener números';
+    }
+    if (!_lettersOnlyRegex.hasMatch(v)) {
+      return '$label solo permite letras y espacios';
+    }
+    if (v.length < min || v.length > max) {
+      return '$label debe tener entre $min y $max caracteres';
+    }
+    return null;
+  }
+
+  static String? validateRequiredText(
+    String? value,
+    String label, {
+    int min = 2,
+    int max = 50,
+  }) {
     final v = value?.trim() ?? '';
     if (v.isEmpty) return '$label es obligatorio';
     if (v.length < min || v.length > max) {
@@ -52,7 +183,11 @@ class BackendValidators {
     return null;
   }
 
-  static String? validateOptionalText(String? value, String label, {int max = 50}) {
+  static String? validateOptionalText(
+    String? value,
+    String label, {
+    int max = 50,
+  }) {
     final v = value?.trim() ?? '';
     if (v.length > max) {
       return '$label no puede exceder $max caracteres';
@@ -78,6 +213,9 @@ class BackendValidators {
     final v = value?.trim().toUpperCase() ?? '';
     if (v.isEmpty) return 'La CURP es obligatoria';
     if (v.length != 18) return 'La CURP debe contener exactamente 18 caracteres';
+    if (!_curpRegex.hasMatch(v)) {
+      return 'Formato de CURP inválido (verifica estructura oficial RENAPO)';
+    }
     return null;
   }
 
@@ -87,14 +225,20 @@ class BackendValidators {
     if (v.length < 12 || v.length > 13) {
       return 'El RFC debe contener 12 o 13 caracteres';
     }
+    if (!_rfcRegex.hasMatch(v)) {
+      return 'Formato de RFC inválido (verifica letras, fecha y homoclave)';
+    }
     return null;
   }
 
   static String? validatePhone(String? value) {
     final v = value?.trim() ?? '';
     if (v.isEmpty) return 'El teléfono móvil es obligatorio';
-    if (!_phone10Regex.hasMatch(v)) {
+    if (!_digitsOnlyRegex.hasMatch(v) || v.length != 10) {
       return 'El teléfono debe contener exactamente 10 dígitos';
+    }
+    if (!_phone10Regex.hasMatch(v)) {
+      return 'El teléfono no puede iniciar con 0';
     }
     return null;
   }
@@ -102,23 +246,57 @@ class BackendValidators {
   static String? validateExteriorNumber(String? value) {
     final v = value?.trim() ?? '';
     if (v.isEmpty) return 'El número exterior es obligatorio';
-    if (v.length > 20) return 'El número exterior no puede exceder 20 caracteres';
+    if (!_digitsOnlyRegex.hasMatch(v)) {
+      return 'El número exterior solo permite dígitos (sin letras)';
+    }
+    if (v.length > 10) return 'El número exterior no puede exceder 10 dígitos';
+    return null;
+  }
+
+  static String? validateInteriorNumber(String? value) {
+    final v = value?.trim() ?? '';
+    if (v.isEmpty) return null;
+    if (!_digitsOnlyRegex.hasMatch(v)) {
+      return 'El número interior solo permite dígitos (sin letras)';
+    }
+    if (v.length > 10) return 'El número interior no puede exceder 10 dígitos';
     return null;
   }
 
   static String? validatePostalCode(String? value) {
     final v = value?.trim() ?? '';
     if (v.isEmpty) return 'El código postal es obligatorio';
+    if (!_cp5Regex.hasMatch(v)) {
+      return 'El código postal debe tener exactamente 5 dígitos';
+    }
     final cp = int.tryParse(v);
     if (cp == null || cp < 1000 || cp > 99999) {
-      return 'El código postal debe estar entre 1000 y 99999';
+      return 'El código postal debe estar entre 01000 y 99999';
     }
     return null;
   }
 
-  static String? validateMonthlyIncome(String? value) {
+  static String? validateAddressText(
+    String? value,
+    String label, {
+    int min = 2,
+    int max = 100,
+  }) =>
+      validateRequiredText(value, label, min: min, max: max);
+
+  static String? validateMonthlyIncome(
+    String? value, {
+    bool required = false,
+    bool requiredField = false,
+  }) {
+    final isRequired = required || requiredField;
     final v = value?.trim() ?? '';
-    if (v.isEmpty) return null;
+    if (v.isEmpty) {
+      return isRequired ? 'El ingreso mensual es obligatorio' : null;
+    }
+    if (!_amountFormatRegex.hasMatch(v)) {
+      return 'Ingresa un monto numérico válido (máx. 2 decimales)';
+    }
     final parsed = double.tryParse(v);
     if (parsed == null || parsed < 0.01) {
       return 'El ingreso mensual debe ser mayor a 0';
@@ -142,6 +320,13 @@ class BackendValidators {
     return null;
   }
 
+  static String? validateConfirmPin4(String? value, String original) {
+    final v = value?.trim() ?? '';
+    if (v.isEmpty) return 'Confirma tu nuevo NIP';
+    if (v != original.trim()) return 'Los NIP no coinciden';
+    return null;
+  }
+
   static String? validateAccountNumber(String? value) {
     final v = value?.trim() ?? '';
     if (v.isEmpty) return 'El número de cuenta es obligatorio';
@@ -161,7 +346,7 @@ class BackendValidators {
     if (!_referenceRegex.hasMatch(v)) {
       return 'Solo admite letras y números (máximo 30 caracteres)';
     }
-    if (!isReferencePayment && !isOpenAmount && !_phone10Regex.hasMatch(v)) {
+    if (!isReferencePayment && !isOpenAmount && !RegExp(r'^\d{10}$').hasMatch(v)) {
       return 'El teléfono debe contener exactamente 10 dígitos';
     }
     return null;
@@ -174,7 +359,9 @@ class BackendValidators {
       return 'El monto admite máximo 8 enteros y 2 decimales';
     }
     final parsed = double.tryParse(v);
-    if (parsed == null || parsed < AppConfig.minOpenAmount || parsed > AppConfig.maxOpenAmount) {
+    if (parsed == null ||
+        parsed < AppConfig.minOpenAmount ||
+        parsed > AppConfig.maxOpenAmount) {
       return 'El monto debe estar entre \$${AppConfig.minOpenAmount.toStringAsFixed(2)} y \$${AppConfig.maxOpenAmount.toStringAsFixed(2)}';
     }
     return null;
@@ -188,4 +375,68 @@ class BackendValidators {
   }
 
   static bool isValidUuid(String value) => _uuidRegex.hasMatch(value);
+}
+
+class TitleCaseTextInputFormatter extends TextInputFormatter {
+  TitleCaseTextInputFormatter({this.allowNumbers = false, bool? allowDigits})
+      : _allowDigits = allowDigits ?? allowNumbers;
+
+  final bool allowNumbers;
+  final bool _allowDigits;
+
+  @override
+  TextEditingValue formatEditUpdate(
+    TextEditingValue oldValue,
+    TextEditingValue newValue,
+  ) {
+    var text = newValue.text;
+    if (!_allowDigits) {
+      text = text.replaceAll(RegExp(r'[0-9]'), '');
+    }
+    final formatted = BackendValidators.toTitleCaseLive(text);
+    final diff = formatted.length - newValue.text.length;
+    final nextOffset = (newValue.selection.end + diff).clamp(0, formatted.length);
+    return TextEditingValue(
+      text: formatted,
+      selection: TextSelection.collapsed(offset: nextOffset),
+    );
+  }
+}
+
+typedef UpperCaseAlphanumericFormatter = UpperCaseTextInputFormatter;
+
+class UpperCaseTextInputFormatter extends TextInputFormatter {
+  @override
+  TextEditingValue formatEditUpdate(
+    TextEditingValue oldValue,
+    TextEditingValue newValue,
+  ) {
+    final upper = newValue.text.toUpperCase().replaceAll(RegExp(r'[^A-Z0-9Ñ&]'), '');
+    final diff = upper.length - newValue.text.length;
+    final nextOffset = (newValue.selection.end + diff).clamp(0, upper.length);
+    return TextEditingValue(
+      text: upper,
+      selection: TextSelection.collapsed(offset: nextOffset),
+    );
+  }
+}
+
+class DecimalAmountInputFormatter extends TextInputFormatter {
+  @override
+  TextEditingValue formatEditUpdate(
+    TextEditingValue oldValue,
+    TextEditingValue newValue,
+  ) {
+    final text = newValue.text.replaceAll(',', '.');
+    if (text.isEmpty) return newValue.copyWith(text: '');
+    if (RegExp(r'^\d{0,8}(\.\d{0,2})?$').hasMatch(text)) {
+      return newValue.copyWith(
+        text: text,
+        selection: TextSelection.collapsed(
+          offset: newValue.selection.end.clamp(0, text.length),
+        ),
+      );
+    }
+    return oldValue;
+  }
 }

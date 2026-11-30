@@ -3,6 +3,8 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../../core/errors/app_exception.dart';
 import '../../data/history_repository_impl.dart';
 
+enum HistoryStatusFilter { all, successful, rejected, pending }
+
 class HistoryState extends Equatable {
   const HistoryState({
     this.items = const [],
@@ -13,6 +15,8 @@ class HistoryState extends Equatable {
     this.isLoadingMore = false,
     this.errorMessage,
     this.activeAccountNumber,
+    this.statusFilter = HistoryStatusFilter.all,
+    this.searchQuery = '',
   });
 
   final List<HistoryItem> items;
@@ -23,6 +27,27 @@ class HistoryState extends Equatable {
   final bool isLoadingMore;
   final String? errorMessage;
   final String? activeAccountNumber;
+  final HistoryStatusFilter statusFilter;
+  final String searchQuery;
+
+  List<HistoryItem> get filteredItems {
+    final q = searchQuery.trim().toLowerCase();
+    return items.where((item) {
+      final matchesFilter = switch (statusFilter) {
+        HistoryStatusFilter.all => true,
+        HistoryStatusFilter.successful => item.isSuccessful,
+        HistoryStatusFilter.rejected => item.isRejected,
+        HistoryStatusFilter.pending => item.isPending,
+      };
+      if (!matchesFilter) return false;
+      if (q.isEmpty) return true;
+      return item.producto.toLowerCase().contains(q) ||
+          item.upc.toLowerCase().contains(q) ||
+          item.folioTransaccion.toString().contains(q) ||
+          (item.numAutorizacion?.toLowerCase().contains(q) ?? false) ||
+          (item.motivoRechazo?.toLowerCase().contains(q) ?? false);
+    }).toList();
+  }
 
   HistoryState copyWith({
     List<HistoryItem>? items,
@@ -32,6 +57,8 @@ class HistoryState extends Equatable {
     bool? isLoadingMore,
     String? errorMessage,
     String? activeAccountNumber,
+    HistoryStatusFilter? statusFilter,
+    String? searchQuery,
     bool clearError = false,
   }) {
     return HistoryState(
@@ -43,6 +70,8 @@ class HistoryState extends Equatable {
       isLoadingMore: isLoadingMore ?? this.isLoadingMore,
       errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
       activeAccountNumber: activeAccountNumber ?? this.activeAccountNumber,
+      statusFilter: statusFilter ?? this.statusFilter,
+      searchQuery: searchQuery ?? this.searchQuery,
     );
   }
 
@@ -55,6 +84,8 @@ class HistoryState extends Equatable {
         isLoadingMore,
         errorMessage,
         activeAccountNumber,
+        statusFilter,
+        searchQuery,
       ];
 }
 
@@ -62,9 +93,14 @@ class HistoryCubit extends Cubit<HistoryState> {
   HistoryCubit(this._getHistoryUseCase) : super(const HistoryState());
 
   final GetHistoryUseCase _getHistoryUseCase;
+  final List<HistoryItem> _localRejectedAttempts = [];
 
   Future<void> loadInitial(String numeroCuenta) async {
     if (state.isLoading) return;
+    if (state.activeAccountNumber != null &&
+        state.activeAccountNumber != numeroCuenta) {
+      _localRejectedAttempts.clear();
+    }
     emit(state.copyWith(
       isLoading: true,
       activeAccountNumber: numeroCuenta,
@@ -76,19 +112,26 @@ class HistoryCubit extends Cubit<HistoryState> {
         numeroCuenta: numeroCuenta,
         page: 0,
         limit: state.pageSize,
+        soloExitosas: false,
       );
+      final merged = _mergeWithLocalRejected(result);
       emit(state.copyWith(
-        items: result,
+        items: merged,
         currentPage: 0,
         hasMore: result.length >= state.pageSize,
         isLoading: false,
       ));
     } on AppException catch (e) {
-      emit(state.copyWith(isLoading: false, errorMessage: e.message));
+      emit(state.copyWith(
+        items: _mergeWithLocalRejected(const []),
+        isLoading: false,
+        errorMessage: e.message,
+      ));
     } catch (_) {
       emit(state.copyWith(
+        items: _mergeWithLocalRejected(const []),
         isLoading: false,
-        errorMessage: 'No se pudo consultar el historial de compras.',
+        errorMessage: 'No se pudo consultar el historial de operaciones.',
       ));
     }
   }
@@ -105,10 +148,12 @@ class HistoryCubit extends Cubit<HistoryState> {
         numeroCuenta: account,
         page: nextPage,
         limit: state.pageSize,
+        soloExitosas: false,
       );
-      final combined = [...state.items, ...nextItems];
+      final backendExisting = state.items.where((i) => !i.localOnly).toList();
+      final merged = _mergeWithLocalRejected([...backendExisting, ...nextItems]);
       emit(state.copyWith(
-        items: combined,
+        items: merged,
         currentPage: nextPage,
         hasMore: nextItems.length >= state.pageSize,
         isLoadingMore: false,
@@ -123,7 +168,63 @@ class HistoryCubit extends Cubit<HistoryState> {
     }
   }
 
+  void recordRejectedAttempt({
+    required String upc,
+    required String producto,
+    required double monto,
+    required String motivoRechazo,
+    String? codigoProveedor,
+    String? referencia,
+  }) {
+    final localItem = HistoryItem(
+      folioTransaccion: -DateTime.now().millisecondsSinceEpoch,
+      upc: upc,
+      producto: producto,
+      monto: monto,
+      estatus: 'RECHAZADA',
+      fecha: DateTime.now(),
+      motivoRechazo: motivoRechazo,
+      codigoProveedor: codigoProveedor,
+      referencia: referencia,
+      localOnly: true,
+    );
+    _localRejectedAttempts.insert(0, localItem);
+    final backendExisting = state.items.where((i) => !i.localOnly).toList();
+    emit(state.copyWith(items: _mergeWithLocalRejected(backendExisting)));
+  }
+
+  void setStatusFilter(HistoryStatusFilter filter) {
+    emit(state.copyWith(statusFilter: filter));
+  }
+
+  void setSearchQuery(String query) {
+    emit(state.copyWith(searchQuery: query));
+  }
+
+  List<HistoryItem> _mergeWithLocalRejected(List<HistoryItem> backendItems) {
+    final uniqueLocals = _localRejectedAttempts.where((local) {
+      return !backendItems.any((remote) {
+        if (!remote.isRejected) return false;
+        if (remote.upc != local.upc) return false;
+        if ((remote.monto - local.monto).abs() > 0.01) return false;
+        if (remote.fecha != null && local.fecha != null) {
+          return remote.fecha!.difference(local.fecha!).inSeconds.abs() <= 120;
+        }
+        return true;
+      });
+    }).toList();
+
+    final combined = [...uniqueLocals, ...backendItems];
+    combined.sort((a, b) {
+      final da = a.fecha ?? DateTime.fromMillisecondsSinceEpoch(0);
+      final db = b.fecha ?? DateTime.fromMillisecondsSinceEpoch(0);
+      return db.compareTo(da);
+    });
+    return combined;
+  }
+
   void reset() {
+    _localRejectedAttempts.clear();
     emit(const HistoryState());
   }
 }

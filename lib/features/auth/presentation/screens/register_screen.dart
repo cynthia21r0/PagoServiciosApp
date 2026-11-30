@@ -3,41 +3,41 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
+import '../../../../core/services/postal_code_service.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/validators/backend_validators.dart';
+import '../../../../core/widgets/app_alerts.dart';
 import '../../../../core/widgets/common_widgets.dart';
 import '../../domain/entities/auth_entities.dart';
 import '../cubit/auth_cubit.dart';
 
 class RegisterScreen extends StatefulWidget {
-  const RegisterScreen({super.key});
+  const RegisterScreen({super.key, this.postalCodeService});
+
+  final PostalCodeService? postalCodeService;
 
   @override
   State<RegisterScreen> createState() => _RegisterScreenState();
 }
 
 class _RegisterScreenState extends State<RegisterScreen> {
-  static const List<String> _estadosMexico = [
-    'AGUASCALIENTES', 'BAJA_CALIFORNIA', 'BAJA_CALIFORNIA_SUR', 'CAMPECHE',
-    'CHIAPAS', 'CHIHUAHUA', 'CIUDAD_DE_MEXICO', 'COAHUILA', 'COLIMA',
-    'DURANGO', 'ESTADO_DE_MEXICO', 'GUANAJUATO', 'GUERRERO', 'HIDALGO',
-    'JALISCO', 'MICHOACAN', 'MORELOS', 'NAYARIT', 'NUEVO_LEON', 'OAXACA',
-    'PUEBLA', 'QUERETARO', 'QUINTANA_ROO', 'SAN_LUIS_POTOSI', 'SINALOA',
-    'SONORA', 'TABASCO', 'TAMAULIPAS', 'TLAXCALA', 'VERACRUZ', 'YUCATAN',
-    'ZACATECAS',
-  ];
+  static const String _manualColoniaSentinel = '__MANUAL_COLONIA__';
+
+  late final PostalCodeService _postalService;
 
   final _formKey = GlobalKey<FormState>();
   final _nombreCtrl = TextEditingController();
-  final _segundoNombreCtrl = TextEditingController();
   final _paternoCtrl = TextEditingController();
   final _maternoCtrl = TextEditingController();
   final _curpCtrl = TextEditingController();
   final _rfcCtrl = TextEditingController();
   final _correoCtrl = TextEditingController();
   final _telefonoCtrl = TextEditingController();
-  final _ocupacionCtrl = TextEditingController(text: 'Empleado');
-  final _ingresoCtrl = TextEditingController(text: '15000.00');
+  final _ocupacionCtrl = TextEditingController();
+  final _ingresoCtrl = TextEditingController();
+  final _paisCtrl = TextEditingController(text: 'México');
+  final _ciudadCtrl = TextEditingController();
+  final _localidadCtrl = TextEditingController();
   final _calleCtrl = TextEditingController();
   final _numExtCtrl = TextEditingController();
   final _numIntCtrl = TextEditingController();
@@ -45,25 +45,160 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final _municipioCtrl = TextEditingController();
   final _cpCtrl = TextEditingController();
   final _passwordCtrl = TextEditingController();
+  final _confirmPasswordCtrl = TextEditingController();
 
   DateTime? _birthDate;
   String _sexo = 'MASCULINO';
   String _estadoCivil = 'SOLTERO';
   String _estado = 'CIUDAD_DE_MEXICO';
   bool _obscurePassword = true;
-  String? _birthDateError;
+  bool _obscureConfirmPassword = true;
+
+  // Postalia CP lookup state
+  bool _cpLoading = false;
+  String? _cpInfo;
+  String? _cpError;
+  String _lastQueriedCp = '';
+  List<String> _colonias = const [];
+  String? _selectedColoniaOption;
+  bool _manualColoniaMode = true;
+
+  // Email availability state
+  bool _checkingEmail = false;
+  bool? _emailAvailable;
+  String _lastCheckedEmail = '';
+
+  late final List<TextEditingController> _allControllers;
+
+  @override
+  void initState() {
+    super.initState();
+    _postalService = widget.postalCodeService ?? PostalCodeService();
+    _allControllers = [
+      _nombreCtrl,
+      _paternoCtrl,
+      _maternoCtrl,
+      _curpCtrl,
+      _rfcCtrl,
+      _correoCtrl,
+      _telefonoCtrl,
+      _ocupacionCtrl,
+      _ingresoCtrl,
+      _paisCtrl,
+      _ciudadCtrl,
+      _localidadCtrl,
+      _calleCtrl,
+      _numExtCtrl,
+      _numIntCtrl,
+      _coloniaCtrl,
+      _municipioCtrl,
+      _cpCtrl,
+      _passwordCtrl,
+      _confirmPasswordCtrl,
+    ];
+    for (final c in _allControllers) {
+      c.addListener(_onAnyFieldChanged);
+    }
+  }
+
+  void _onAnyFieldChanged() {
+    if (!mounted) return;
+    final currentEmail = _correoCtrl.text.trim().toLowerCase();
+    if (currentEmail != _lastCheckedEmail && _emailAvailable != null) {
+      _emailAvailable = null;
+    }
+    setState(() {});
+  }
 
   @override
   void dispose() {
-    for (final c in [
-      _nombreCtrl, _segundoNombreCtrl, _paternoCtrl, _maternoCtrl,
-      _curpCtrl, _rfcCtrl, _correoCtrl, _telefonoCtrl, _ocupacionCtrl,
-      _ingresoCtrl, _calleCtrl, _numExtCtrl, _numIntCtrl, _coloniaCtrl,
-      _municipioCtrl, _cpCtrl, _passwordCtrl,
-    ]) {
+    for (final c in _allControllers) {
+      c.removeListener(_onAnyFieldChanged);
       c.dispose();
     }
     super.dispose();
+  }
+
+  Future<void> _lookupPostalCode({bool force = false}) async {
+    final cp = _cpCtrl.text.trim();
+    if (cp.length != 5) {
+      if (force) {
+        AppAlerts.warning(
+          context,
+          title: 'Código postal incompleto',
+          message: 'Ingresa los 5 dígitos de tu código postal para consultarlo.',
+        );
+      }
+      return;
+    }
+    if (!force && cp == _lastQueriedCp) return;
+
+    setState(() {
+      _cpLoading = true;
+      _cpError = null;
+      _cpInfo = null;
+      _lastQueriedCp = cp;
+    });
+
+    try {
+      final result = await _postalService.lookup(cp);
+      if (!mounted) return;
+
+      setState(() {
+        _cpLoading = false;
+        _paisCtrl.text = result.pais;
+        if (result.estadoEnum.isNotEmpty) {
+          _estado = result.estadoEnum;
+        }
+        if (result.municipio.isNotEmpty) {
+          _municipioCtrl.text = result.municipio;
+        }
+        if (result.ciudad.isNotEmpty) {
+          _ciudadCtrl.text = result.ciudad;
+        }
+        if (result.localidad.isNotEmpty) {
+          _localidadCtrl.text = result.localidad;
+        }
+
+        _colonias = result.colonias;
+        if (_colonias.isNotEmpty) {
+          _manualColoniaMode = false;
+          _selectedColoniaOption = _colonias.first;
+          _coloniaCtrl.text = _colonias.first;
+        } else {
+          _manualColoniaMode = true;
+          _selectedColoniaOption = _manualColoniaSentinel;
+        }
+        _cpInfo =
+            'CP ${result.codigoPostal}: ${result.municipio}, ${result.estadoNombre} (${_colonias.length} colonia${_colonias.length == 1 ? '' : 's'}).';
+      });
+    } on PostalCodeException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _cpLoading = false;
+        _cpError = e.message;
+        _colonias = const [];
+        _manualColoniaMode = true;
+        _selectedColoniaOption = null;
+      });
+    }
+  }
+
+  Future<void> _verifyEmailAvailability() async {
+    final email = _correoCtrl.text.trim().toLowerCase();
+    if (BackendValidators.validateEmail(email) != null) return;
+    if (email == _lastCheckedEmail && _emailAvailable != null) return;
+
+    setState(() {
+      _checkingEmail = true;
+      _lastCheckedEmail = email;
+    });
+    final available = await context.read<AuthCubit>().checkEmailAvailable(email);
+    if (!mounted) return;
+    setState(() {
+      _checkingEmail = false;
+      _emailAvailable = available;
+    });
   }
 
   Future<void> _pickBirthDate() async {
@@ -75,37 +210,131 @@ class _RegisterScreenState extends State<RegisterScreen> {
       lastDate: now,
     );
     if (picked != null) {
-      setState(() {
-        _birthDate = picked;
-        _birthDateError = BackendValidators.validateBirthDate(picked);
-      });
+      setState(() => _birthDate = picked);
     }
   }
 
-  void _submit() {
-    final dateErr = BackendValidators.validateBirthDate(_birthDate);
-    setState(() => _birthDateError = dateErr);
-    if (!(_formKey.currentState?.validate() ?? false) || dateErr != null) {
+  List<String> _pendingFields() {
+    final missing = <String>[];
+    if (BackendValidators.validateLettersOnlyText(_nombreCtrl.text, 'Nombre(s)') != null) {
+      missing.add('Nombre(s)');
+    }
+    if (BackendValidators.validateLettersOnlyText(_paternoCtrl.text, 'Apellido paterno') != null) {
+      missing.add('Apellido paterno');
+    }
+    if (BackendValidators.validateLettersOnlyText(_maternoCtrl.text, 'Apellido materno') != null) {
+      missing.add('Apellido materno');
+    }
+    if (BackendValidators.validateBirthDate(_birthDate) != null) {
+      missing.add('Fecha de nacimiento (+18 años)');
+    }
+    if (BackendValidators.validateCurp(_curpCtrl.text) != null) {
+      missing.add('CURP (18 caracteres RENAPO)');
+    }
+    if (BackendValidators.validateRfc(_rfcCtrl.text) != null) {
+      missing.add('RFC (12-13 caracteres SAT)');
+    }
+    if (BackendValidators.validateLettersOnlyText(
+          _ocupacionCtrl.text,
+          'Ocupación',
+          max: 80,
+        ) !=
+        null) {
+      missing.add('Ocupación');
+    }
+    if (BackendValidators.validateMonthlyIncome(_ingresoCtrl.text, required: true) != null) {
+      missing.add('Ingreso mensual');
+    }
+    if (BackendValidators.validatePostalCode(_cpCtrl.text) != null) {
+      missing.add('Código postal (5 dígitos)');
+    }
+    if (BackendValidators.validateLettersOnlyText(_paisCtrl.text, 'País', max: 60) != null) {
+      missing.add('País');
+    }
+    if (BackendValidators.validateLettersOnlyText(
+          _municipioCtrl.text,
+          'Municipio / Alcaldía',
+          max: 100,
+        ) !=
+        null) {
+      missing.add('Municipio / Alcaldía');
+    }
+    if (BackendValidators.validateRequiredText(_coloniaCtrl.text, 'Colonia', max: 100) != null) {
+      missing.add('Colonia');
+    }
+    if (BackendValidators.validateRequiredText(_calleCtrl.text, 'Calle', max: 100) != null) {
+      missing.add('Calle');
+    }
+    if (BackendValidators.validateExteriorNumber(_numExtCtrl.text) != null) {
+      missing.add('Núm. exterior (solo dígitos)');
+    }
+    if (BackendValidators.validateInteriorNumber(_numIntCtrl.text) != null) {
+      missing.add('Núm. interior (solo dígitos)');
+    }
+    if (BackendValidators.validateEmail(_correoCtrl.text) != null || _emailAvailable == false) {
+      missing.add(_emailAvailable == false ? 'Correo ya registrado' : 'Correo electrónico');
+    }
+    if (BackendValidators.validatePhone(_telefonoCtrl.text) != null) {
+      missing.add('Teléfono móvil (10 dígitos)');
+    }
+    if (BackendValidators.validateRegisterPassword(_passwordCtrl.text) != null) {
+      missing.add('Contraseña segura (8-12 caracteres)');
+    }
+    if (BackendValidators.validateConfirmPassword(
+          _confirmPasswordCtrl.text,
+          _passwordCtrl.text,
+        ) !=
+        null) {
+      missing.add('Confirmación de contraseña');
+    }
+    return missing;
+  }
+
+  void _normalizeAllTextFields() {
+    _nombreCtrl.text = BackendValidators.toTitleCase(_nombreCtrl.text);
+    _paternoCtrl.text = BackendValidators.toTitleCase(_paternoCtrl.text);
+    _maternoCtrl.text = BackendValidators.toTitleCase(_maternoCtrl.text);
+    _ocupacionCtrl.text = BackendValidators.toTitleCase(_ocupacionCtrl.text);
+    _paisCtrl.text = BackendValidators.toTitleCase(_paisCtrl.text);
+    _ciudadCtrl.text = BackendValidators.toTitleCase(_ciudadCtrl.text);
+    _localidadCtrl.text = BackendValidators.toTitleCase(_localidadCtrl.text);
+    _municipioCtrl.text = BackendValidators.toTitleCase(_municipioCtrl.text);
+    _coloniaCtrl.text = BackendValidators.toTitleCase(_coloniaCtrl.text);
+    _calleCtrl.text = BackendValidators.toTitleCase(_calleCtrl.text);
+    _correoCtrl.text = _correoCtrl.text.trim().toLowerCase();
+    _curpCtrl.text = _curpCtrl.text.trim().toUpperCase();
+    _rfcCtrl.text = _rfcCtrl.text.trim().toUpperCase();
+  }
+
+  Future<void> _submit() async {
+    _normalizeAllTextFields();
+    final pending = _pendingFields();
+    if (!(_formKey.currentState?.validate() ?? false) || pending.isNotEmpty) {
+      await AppAlerts.warning(
+        context,
+        title: 'Revisa tus datos',
+        message: 'Completa o corrige los siguientes campos:\n• ${pending.join('\n• ')}',
+      );
       return;
     }
 
     final params = RegisterParams(
       nombre: _nombreCtrl.text,
-      segundoNombre: _segundoNombreCtrl.text,
       apellidoPaterno: _paternoCtrl.text,
       apellidoMaterno: _maternoCtrl.text,
       fechaNacimiento: DateFormat('yyyy-MM-dd').format(_birthDate!),
       curp: _curpCtrl.text,
       rfc: _rfcCtrl.text,
       correo: _correoCtrl.text,
-      telefono: _telefonoCtrl.text,
+      telefono: _telefonoCtrl.text.trim(),
       sexo: _sexo,
       estadoCivil: _estadoCivil,
       ocupacion: _ocupacionCtrl.text,
       ingresoMensual: double.tryParse(_ingresoCtrl.text.trim()),
       calle: _calleCtrl.text,
-      numeroExterior: _numExtCtrl.text,
-      numeroInterior: _numIntCtrl.text,
+      numeroExterior: _numExtCtrl.text.trim(),
+      numeroInterior:
+          _numIntCtrl.text.trim().isEmpty ? null : _numIntCtrl.text.trim(),
       colonia: _coloniaCtrl.text,
       municipio: _municipioCtrl.text,
       estado: _estado,
@@ -113,27 +342,56 @@ class _RegisterScreenState extends State<RegisterScreen> {
       password: _passwordCtrl.text,
     );
 
+    if (!mounted) return;
     context.read<AuthCubit>().register(params);
   }
 
   @override
   Widget build(BuildContext context) {
+    final pending = _pendingFields();
+    final pwStatus = BackendValidators.evaluatePasswordChecklist(_passwordCtrl.text);
+    final curpUpper = _curpCtrl.text.trim().toUpperCase();
+    final rfcUpper = _rfcCtrl.text.trim().toUpperCase();
+    final phone = _telefonoCtrl.text.trim();
+    final cp = _cpCtrl.text.trim();
+
     return Scaffold(
-      appBar: AppBar(title: const Text('Crear cuenta GestoPago')),
+      appBar: AppBar(
+        title: const Text('Crear cuenta bancaria'),
+        actions: const [
+          Padding(
+            padding: EdgeInsets.only(right: 12),
+            child: ThemeToggleButton(),
+          ),
+        ],
+      ),
       body: SafeArea(
         child: BlocConsumer<AuthCubit, AuthState>(
-          listener: (context, state) {
+          listener: (context, state) async {
             if (state.registrationResult != null) {
-              context.go('/login');
+              final r = state.registrationResult!;
+              await AppAlerts.success(
+                context,
+                title: '¡Cuenta creada con éxito!',
+                message:
+                    '${r.message}\n\nCuenta bancaria: ${r.accountNumber}\nSaldo inicial: ${Formatters.currency(r.initialBalance)}\n\nAhora inicia sesión y configura tu verificación 2FA.',
+                confirmLabel: 'Ir a iniciar sesión',
+              );
+              if (context.mounted) {
+                context.go('/login');
+              }
             }
           },
           builder: (context, state) {
+            final isFormValid = pending.isEmpty && !_checkingEmail;
+
             return SingleChildScrollView(
               padding: const EdgeInsets.all(20),
               child: ResponsiveBox(
-                maxWidth: 640,
+                maxWidth: 720,
                 child: Form(
                   key: _formKey,
+                  autovalidateMode: AutovalidateMode.onUserInteraction,
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
@@ -141,204 +399,705 @@ class _RegisterScreenState extends State<RegisterScreen> {
                         FeedbackBanner(message: state.errorMessage!),
                         const SizedBox(height: 16),
                       ],
-                      _sectionTitle('1. Datos personales'),
-                      const SizedBox(height: 10),
-                      TextFormField(
-                        controller: _nombreCtrl,
-                        decoration: const InputDecoration(labelText: 'Primer nombre *'),
-                        validator: (v) => BackendValidators.validateRequiredText(v, 'El nombre'),
-                      ),
-                      const SizedBox(height: 12),
-                      TextFormField(
-                        controller: _segundoNombreCtrl,
-                        decoration: const InputDecoration(labelText: 'Segundo nombre (opcional)'),
-                        validator: (v) => BackendValidators.validateOptionalText(v, 'Segundo nombre'),
-                      ),
-                      const SizedBox(height: 12),
-                      TextFormField(
-                        controller: _paternoCtrl,
-                        decoration: const InputDecoration(labelText: 'Apellido paterno *'),
-                        validator: (v) => BackendValidators.validateRequiredText(v, 'Apellido paterno'),
-                      ),
-                      const SizedBox(height: 12),
-                      TextFormField(
-                        controller: _maternoCtrl,
-                        decoration: const InputDecoration(labelText: 'Apellido materno *'),
-                        validator: (v) => BackendValidators.validateRequiredText(v, 'Apellido materno'),
-                      ),
-                      const SizedBox(height: 12),
-                      InkWell(
-                        onTap: _pickBirthDate,
-                        borderRadius: BorderRadius.circular(12),
-                        child: InputDecorator(
-                          decoration: InputDecoration(
-                            labelText: 'Fecha de nacimiento * (mayor de 18 años)',
-                            errorText: _birthDateError,
-                            suffixIcon: const Icon(Icons.calendar_today_outlined),
-                          ),
-                          child: Text(
-                            _birthDate == null
-                                ? 'Seleccionar fecha'
-                                : DateFormat('dd/MM/yyyy').format(_birthDate!),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      TextFormField(
-                        controller: _curpCtrl,
-                        textCapitalization: TextCapitalization.characters,
-                        maxLength: 18,
-                        decoration: const InputDecoration(labelText: 'CURP (18 caracteres) *'),
-                        validator: BackendValidators.validateCurp,
-                      ),
-                      const SizedBox(height: 12),
-                      TextFormField(
-                        controller: _rfcCtrl,
-                        textCapitalization: TextCapitalization.characters,
-                        maxLength: 13,
-                        decoration: const InputDecoration(labelText: 'RFC (12 o 13 caracteres) *'),
-                        validator: BackendValidators.validateRfc,
-                      ),
-                      const SizedBox(height: 12),
-                      DropdownButtonFormField<String>(
-                        initialValue: _sexo,
-                        decoration: const InputDecoration(labelText: 'Sexo'),
-                        items: const [
-                          DropdownMenuItem(value: 'MASCULINO', child: Text('Masculino')),
-                          DropdownMenuItem(value: 'FEMENINO', child: Text('Femenino')),
-                        ],
-                        onChanged: (v) => setState(() => _sexo = v ?? 'MASCULINO'),
-                      ),
-                      const SizedBox(height: 12),
-                      DropdownButtonFormField<String>(
-                        initialValue: _estadoCivil,
-                        decoration: const InputDecoration(labelText: 'Estado civil'),
-                        items: const [
-                          DropdownMenuItem(value: 'SOLTERO', child: Text('Soltero(a)')),
-                          DropdownMenuItem(value: 'CASADO', child: Text('Casado(a)')),
-                          DropdownMenuItem(value: 'DIVORCIADO', child: Text('Divorciado(a)')),
-                          DropdownMenuItem(value: 'VIUDO', child: Text('Viudo(a)')),
-                          DropdownMenuItem(value: 'UNION_LIBRE', child: Text('Unión libre')),
-                        ],
-                        onChanged: (v) => setState(() => _estadoCivil = v ?? 'SOLTERO'),
-                      ),
-                      const SizedBox(height: 12),
-                      TextFormField(
-                        controller: _ocupacionCtrl,
-                        decoration: const InputDecoration(labelText: 'Ocupación'),
-                      ),
-                      const SizedBox(height: 12),
-                      TextFormField(
-                        controller: _ingresoCtrl,
-                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                        decoration: const InputDecoration(labelText: 'Ingreso mensual (MXN)'),
-                        validator: BackendValidators.validateMonthlyIncome,
-                      ),
-                      const SizedBox(height: 22),
-                      _sectionTitle('2. Domicilio'),
-                      const SizedBox(height: 10),
-                      TextFormField(
-                        controller: _calleCtrl,
-                        decoration: const InputDecoration(labelText: 'Calle *'),
-                        validator: (v) => BackendValidators.validateRequiredText(v, 'La calle', max: 100),
-                      ),
-                      const SizedBox(height: 12),
-                      Row(
+                      // Section 1: Datos personales
+                      _sectionCard(
+                        context,
+                        step: '1',
+                        title: 'Datos personales',
+                        subtitle:
+                            'Usa tu nombre oficial (formato Nombre Propio, sin números).',
                         children: [
-                          Expanded(
-                            child: TextFormField(
-                              controller: _numExtCtrl,
-                              decoration: const InputDecoration(labelText: 'Núm. exterior *'),
-                              validator: BackendValidators.validateExteriorNumber,
+                          TextFormField(
+                            controller: _nombreCtrl,
+                            textCapitalization: TextCapitalization.words,
+                            inputFormatters: [
+                              TitleCaseTextInputFormatter(allowNumbers: false),
+                            ],
+                            decoration: const InputDecoration(
+                              labelText: 'Nombre(s) *',
+                              hintText: 'Ej. María Fernanda',
+                            ),
+                            validator: (v) =>
+                                BackendValidators.validateLettersOnlyText(
+                              v,
+                              'Nombre(s)',
                             ),
                           ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: TextFormField(
-                              controller: _numIntCtrl,
-                              decoration: const InputDecoration(labelText: 'Núm. interior'),
-                              validator: (v) => BackendValidators.validateOptionalText(v, 'Núm. interior', max: 20),
+                          const SizedBox(height: 14),
+                          _responsiveRow(
+                            TextFormField(
+                              controller: _paternoCtrl,
+                              textCapitalization: TextCapitalization.words,
+                              inputFormatters: [
+                                TitleCaseTextInputFormatter(allowNumbers: false),
+                              ],
+                              decoration: const InputDecoration(
+                                labelText: 'Apellido paterno *',
+                                hintText: 'Ej. González',
+                              ),
+                              validator: (v) =>
+                                  BackendValidators.validateLettersOnlyText(
+                                v,
+                                'Apellido paterno',
+                              ),
+                            ),
+                            TextFormField(
+                              controller: _maternoCtrl,
+                              textCapitalization: TextCapitalization.words,
+                              inputFormatters: [
+                                TitleCaseTextInputFormatter(allowNumbers: false),
+                              ],
+                              decoration: const InputDecoration(
+                                labelText: 'Apellido materno *',
+                                hintText: 'Ej. Hernández',
+                              ),
+                              validator: (v) =>
+                                  BackendValidators.validateLettersOnlyText(
+                                v,
+                                'Apellido materno',
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 14),
+                          InkWell(
+                            onTap: _pickBirthDate,
+                            borderRadius: BorderRadius.circular(12),
+                            child: InputDecorator(
+                              decoration: InputDecoration(
+                                labelText: 'Fecha de nacimiento *',
+                                errorText: _birthDate != null
+                                    ? BackendValidators.validateBirthDate(_birthDate)
+                                    : null,
+                                suffixIcon: const Icon(Icons.calendar_today_outlined),
+                              ),
+                              child: Text(
+                                _birthDate == null
+                                    ? 'Seleccionar fecha (mayor de 18 años)'
+                                    : DateFormat('dd/MM/yyyy').format(_birthDate!),
+                                style: TextStyle(
+                                  color: _birthDate == null
+                                      ? context.gpTextSecondary
+                                      : context.gpTextPrimary,
+                                  fontSize: 15.5,
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 14),
+                          _responsiveRow(
+                            Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                TextFormField(
+                                  controller: _curpCtrl,
+                                  textCapitalization: TextCapitalization.characters,
+                                  maxLength: 18,
+                                  inputFormatters: [UpperCaseTextInputFormatter()],
+                                  decoration: const InputDecoration(
+                                    labelText: 'CURP *',
+                                    hintText: '18 caracteres',
+                                    counterText: '',
+                                  ),
+                                  validator: BackendValidators.validateCurp,
+                                ),
+                                FieldChecklist(
+                                  items: [
+                                    ChecklistRequirement(
+                                      label: '${curpUpper.length}/18 caracteres',
+                                      met: curpUpper.length == 18,
+                                    ),
+                                    ChecklistRequirement(
+                                      label: 'Formato RENAPO',
+                                      met: BackendValidators.validateCurp(curpUpper) == null,
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                            Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                TextFormField(
+                                  controller: _rfcCtrl,
+                                  textCapitalization: TextCapitalization.characters,
+                                  maxLength: 13,
+                                  inputFormatters: [UpperCaseTextInputFormatter()],
+                                  decoration: const InputDecoration(
+                                    labelText: 'RFC *',
+                                    hintText: '12 o 13 caracteres',
+                                    counterText: '',
+                                  ),
+                                  validator: BackendValidators.validateRfc,
+                                ),
+                                FieldChecklist(
+                                  items: [
+                                    ChecklistRequirement(
+                                      label: '${rfcUpper.length}/13 caracteres',
+                                      met: rfcUpper.length == 12 || rfcUpper.length == 13,
+                                    ),
+                                    ChecklistRequirement(
+                                      label: 'Formato SAT',
+                                      met: BackendValidators.validateRfc(rfcUpper) == null,
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 14),
+                          _responsiveRow(
+                            DropdownButtonFormField<String>(
+                              initialValue: _sexo,
+                              decoration: const InputDecoration(labelText: 'Sexo *'),
+                              items: const [
+                                DropdownMenuItem(value: 'MASCULINO', child: Text('Masculino')),
+                                DropdownMenuItem(value: 'FEMENINO', child: Text('Femenino')),
+                              ],
+                              onChanged: (v) => setState(() => _sexo = v ?? 'MASCULINO'),
+                            ),
+                            DropdownButtonFormField<String>(
+                              initialValue: _estadoCivil,
+                              decoration: const InputDecoration(labelText: 'Estado civil *'),
+                              items: const [
+                                DropdownMenuItem(value: 'SOLTERO', child: Text('Soltero(a)')),
+                                DropdownMenuItem(value: 'CASADO', child: Text('Casado(a)')),
+                                DropdownMenuItem(value: 'DIVORCIADO', child: Text('Divorciado(a)')),
+                                DropdownMenuItem(value: 'VIUDO', child: Text('Viudo(a)')),
+                                DropdownMenuItem(value: 'UNION_LIBRE', child: Text('Unión libre')),
+                              ],
+                              onChanged: (v) => setState(() => _estadoCivil = v ?? 'SOLTERO'),
+                            ),
+                          ),
+                          const SizedBox(height: 14),
+                          _responsiveRow(
+                            TextFormField(
+                              controller: _ocupacionCtrl,
+                              textCapitalization: TextCapitalization.words,
+                              inputFormatters: [
+                                TitleCaseTextInputFormatter(allowNumbers: false),
+                              ],
+                              decoration: const InputDecoration(
+                                labelText: 'Ocupación *',
+                                hintText: 'Ej. Ingeniero de Software',
+                              ),
+                              validator: (v) =>
+                                  BackendValidators.validateLettersOnlyText(
+                                v,
+                                'Ocupación',
+                                max: 80,
+                              ),
+                            ),
+                            TextFormField(
+                              controller: _ingresoCtrl,
+                              keyboardType: const TextInputType.numberWithOptions(
+                                decimal: true,
+                              ),
+                              inputFormatters: [DecimalAmountInputFormatter()],
+                              decoration: const InputDecoration(
+                                labelText: 'Ingreso mensual (MXN) *',
+                                hintText: 'Ej. 15000.00',
+                                prefixText: '\$ ',
+                              ),
+                              validator: (v) =>
+                                  BackendValidators.validateMonthlyIncome(
+                                v,
+                                required: true,
+                              ),
                             ),
                           ),
                         ],
                       ),
-                      const SizedBox(height: 12),
-                      TextFormField(
-                        controller: _coloniaCtrl,
-                        decoration: const InputDecoration(labelText: 'Colonia *'),
-                        validator: (v) => BackendValidators.validateRequiredText(v, 'La colonia', max: 100),
+                      const SizedBox(height: 18),
+
+                      // Section 2: Domicilio con Postalia
+                      _sectionCard(
+                        context,
+                        step: '2',
+                        title: 'Domicilio (autocompletado por Código Postal)',
+                        subtitle:
+                            'Ingresa tu código postal de 5 dígitos para cargar estado, municipio, ciudad y colonias.',
+                        children: [
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(
+                                child: TextFormField(
+                                  controller: _cpCtrl,
+                                  keyboardType: TextInputType.number,
+                                  maxLength: 5,
+                                  inputFormatters: [
+                                    FilteringTextInputFormatter.digitsOnly,
+                                  ],
+                                  onChanged: (val) {
+                                    if (val.length == 5) {
+                                      _lookupPostalCode();
+                                    }
+                                  },
+                                  decoration: const InputDecoration(
+                                    labelText: 'Código postal *',
+                                    hintText: '06600',
+                                    counterText: '',
+                                    prefixIcon: Icon(Icons.location_on_outlined),
+                                  ),
+                                  validator: BackendValidators.validatePostalCode,
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              SizedBox(
+                                height: 54,
+                                child: ElevatedButton.icon(
+                                  onPressed: _cpLoading
+                                      ? null
+                                      : () => _lookupPostalCode(force: true),
+                                  style: ElevatedButton.styleFrom(
+                                    minimumSize: const Size(124, 54),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 14,
+                                    ),
+                                  ),
+                                  icon: _cpLoading
+                                      ? const SizedBox(
+                                          width: 16,
+                                          height: 16,
+                                          child: CircularProgressIndicator(
+                                            strokeWidth: 2,
+                                            color: Colors.white,
+                                          ),
+                                        )
+                                      : const Icon(Icons.search_rounded, size: 19),
+                                  label: const Text('Buscar CP'),
+                                ),
+                              ),
+                            ],
+                          ),
+                          FieldChecklist(
+                            items: [
+                              ChecklistRequirement(
+                                label: '${cp.length}/5 dígitos numéricos',
+                                met: BackendValidators.validatePostalCode(cp) == null,
+                              ),
+                            ],
+                          ),
+                          if (_cpInfo != null) ...[
+                            const SizedBox(height: 10),
+                            FeedbackBanner(message: _cpInfo!, isError: false),
+                          ],
+                          if (_cpError != null) ...[
+                            const SizedBox(height: 10),
+                            FeedbackBanner(
+                              message: _cpError!,
+                              isError: false,
+                              isWarning: true,
+                            ),
+                          ],
+                          const SizedBox(height: 14),
+                          _responsiveRow(
+                            TextFormField(
+                              controller: _paisCtrl,
+                              textCapitalization: TextCapitalization.words,
+                              inputFormatters: [
+                                TitleCaseTextInputFormatter(allowNumbers: false),
+                              ],
+                              decoration: const InputDecoration(labelText: 'País *'),
+                              validator: (v) =>
+                                  BackendValidators.validateLettersOnlyText(
+                                v,
+                                'País',
+                                max: 60,
+                              ),
+                            ),
+                            DropdownButtonFormField<String>(
+                              key: ValueKey(_estado),
+                              initialValue: _estado,
+                              isExpanded: true,
+                              decoration: const InputDecoration(labelText: 'Estado *'),
+                              items: PostalCodeService.estadosMexico
+                                  .map(
+                                    (e) => DropdownMenuItem(
+                                      value: e.key,
+                                      child: Text(
+                                        e.value,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                  )
+                                  .toList(),
+                              onChanged: (v) =>
+                                  setState(() => _estado = v ?? 'CIUDAD_DE_MEXICO'),
+                            ),
+                          ),
+                          const SizedBox(height: 14),
+                          _responsiveRow(
+                            TextFormField(
+                              controller: _municipioCtrl,
+                              textCapitalization: TextCapitalization.words,
+                              inputFormatters: [
+                                TitleCaseTextInputFormatter(allowNumbers: false),
+                              ],
+                              decoration: const InputDecoration(
+                                labelText: 'Municipio / Alcaldía *',
+                              ),
+                              validator: (v) =>
+                                  BackendValidators.validateLettersOnlyText(
+                                v,
+                                'Municipio / Alcaldía',
+                                max: 100,
+                              ),
+                            ),
+                            TextFormField(
+                              controller: _ciudadCtrl,
+                              textCapitalization: TextCapitalization.words,
+                              inputFormatters: [
+                                TitleCaseTextInputFormatter(allowNumbers: false),
+                              ],
+                              decoration: const InputDecoration(
+                                labelText: 'Ciudad',
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 14),
+                          if (_colonias.isNotEmpty) ...[
+                            DropdownButtonFormField<String>(
+                              key: ValueKey('col_${_colonias.length}_$_selectedColoniaOption'),
+                              initialValue: _selectedColoniaOption,
+                              isExpanded: true,
+                              decoration: const InputDecoration(
+                                labelText: 'Colonia *',
+                              ),
+                              items: [
+                                ..._colonias.map(
+                                  (c) => DropdownMenuItem(
+                                    value: c,
+                                    child: Text(c, overflow: TextOverflow.ellipsis),
+                                  ),
+                                ),
+                                const DropdownMenuItem(
+                                  value: _manualColoniaSentinel,
+                                  child: Text('Otra colonia (escribir manualmente)'),
+                                ),
+                              ],
+                              onChanged: (val) {
+                                setState(() {
+                                  _selectedColoniaOption = val;
+                                  if (val == _manualColoniaSentinel) {
+                                    _manualColoniaMode = true;
+                                    _coloniaCtrl.clear();
+                                  } else if (val != null) {
+                                    _manualColoniaMode = false;
+                                    _coloniaCtrl.text = val;
+                                  }
+                                });
+                              },
+                            ),
+                            if (_manualColoniaMode) const SizedBox(height: 12),
+                          ],
+                          if (_manualColoniaMode)
+                            TextFormField(
+                              controller: _coloniaCtrl,
+                              textCapitalization: TextCapitalization.words,
+                              inputFormatters: [
+                                TitleCaseTextInputFormatter(allowNumbers: true),
+                              ],
+                              decoration: const InputDecoration(
+                                labelText: 'Colonia *',
+                                hintText: 'Ej. Juárez',
+                              ),
+                              validator: (v) => BackendValidators.validateRequiredText(
+                                v,
+                                'La colonia',
+                                max: 100,
+                              ),
+                            ),
+                          const SizedBox(height: 14),
+                          TextFormField(
+                            controller: _localidadCtrl,
+                            textCapitalization: TextCapitalization.words,
+                            inputFormatters: [
+                              TitleCaseTextInputFormatter(allowNumbers: false),
+                            ],
+                            decoration: const InputDecoration(
+                              labelText: 'Localidad / Zona (opcional)',
+                            ),
+                          ),
+                          const SizedBox(height: 14),
+                          TextFormField(
+                            controller: _calleCtrl,
+                            textCapitalization: TextCapitalization.words,
+                            inputFormatters: [
+                              TitleCaseTextInputFormatter(allowNumbers: true),
+                            ],
+                            decoration: const InputDecoration(
+                              labelText: 'Calle *',
+                              hintText: 'Ej. Avenida Paseo de la Reforma',
+                            ),
+                            validator: (v) => BackendValidators.validateRequiredText(
+                              v,
+                              'La calle',
+                              max: 100,
+                            ),
+                          ),
+                          const SizedBox(height: 14),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: TextFormField(
+                                  controller: _numExtCtrl,
+                                  keyboardType: TextInputType.number,
+                                  maxLength: 10,
+                                  inputFormatters: [
+                                    FilteringTextInputFormatter.digitsOnly,
+                                  ],
+                                  decoration: const InputDecoration(
+                                    labelText: 'Núm. exterior *',
+                                    hintText: 'Solo dígitos',
+                                    counterText: '',
+                                  ),
+                                  validator: BackendValidators.validateExteriorNumber,
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: TextFormField(
+                                  controller: _numIntCtrl,
+                                  keyboardType: TextInputType.number,
+                                  maxLength: 10,
+                                  inputFormatters: [
+                                    FilteringTextInputFormatter.digitsOnly,
+                                  ],
+                                  decoration: const InputDecoration(
+                                    labelText: 'Núm. interior (opcional)',
+                                    hintText: 'Solo dígitos',
+                                    counterText: '',
+                                  ),
+                                  validator: BackendValidators.validateInteriorNumber,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
                       ),
-                      const SizedBox(height: 12),
-                      TextFormField(
-                        controller: _municipioCtrl,
-                        decoration: const InputDecoration(labelText: 'Municipio / Alcaldía *'),
-                        validator: (v) => BackendValidators.validateRequiredText(v, 'El municipio', max: 100),
+                      const SizedBox(height: 18),
+
+                      // Section 3: Contacto y credenciales
+                      _sectionCard(
+                        context,
+                        step: '3',
+                        title: 'Contacto y credenciales de acceso',
+                        subtitle:
+                            'Tu NIP transaccional inicial serán los últimos 4 dígitos de tu teléfono.',
+                        children: [
+                          Focus(
+                            onFocusChange: (hasFocus) {
+                              if (!hasFocus) _verifyEmailAvailability();
+                            },
+                            child: TextFormField(
+                              controller: _correoCtrl,
+                              keyboardType: TextInputType.emailAddress,
+                              decoration: InputDecoration(
+                                labelText: 'Correo electrónico *',
+                                hintText: 'usuario@correo.com',
+                                prefixIcon: const Icon(Icons.email_outlined),
+                                suffixIcon: _checkingEmail
+                                    ? const Padding(
+                                        padding: EdgeInsets.all(14),
+                                        child: SizedBox(
+                                          width: 16,
+                                          height: 16,
+                                          child: CircularProgressIndicator(
+                                            strokeWidth: 2,
+                                          ),
+                                        ),
+                                      )
+                                    : _emailAvailable == true
+                                        ? Icon(
+                                            Icons.check_circle_rounded,
+                                            color: context.gpSuccess,
+                                          )
+                                        : _emailAvailable == false
+                                            ? Icon(
+                                                Icons.cancel_rounded,
+                                                color: context.gpDanger,
+                                              )
+                                            : null,
+                                errorText: _emailAvailable == false
+                                    ? 'Este correo ya está registrado'
+                                    : null,
+                              ),
+                              validator: BackendValidators.validateEmail,
+                            ),
+                          ),
+                          const SizedBox(height: 14),
+                          TextFormField(
+                            controller: _telefonoCtrl,
+                            keyboardType: TextInputType.phone,
+                            maxLength: 10,
+                            inputFormatters: [
+                              FilteringTextInputFormatter.digitsOnly,
+                            ],
+                            decoration: const InputDecoration(
+                              labelText: 'Teléfono móvil (10 dígitos) *',
+                              hintText: '5512345678',
+                              counterText: '',
+                              prefixIcon: Icon(Icons.phone_android_rounded),
+                            ),
+                            validator: BackendValidators.validatePhone,
+                          ),
+                          FieldChecklist(
+                            items: [
+                              ChecklistRequirement(
+                                label: '${phone.length}/10 dígitos',
+                                met: phone.length == 10,
+                              ),
+                              ChecklistRequirement(
+                                label: 'Sin iniciar en 0',
+                                met: phone.isNotEmpty && !phone.startsWith('0'),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 14),
+                          TextFormField(
+                            controller: _passwordCtrl,
+                            obscureText: _obscurePassword,
+                            maxLength: 12,
+                            decoration: InputDecoration(
+                              labelText: 'Contraseña (8 a 12 caracteres) *',
+                              counterText: '',
+                              prefixIcon: const Icon(Icons.lock_outline_rounded),
+                              suffixIcon: IconButton(
+                                tooltip: _obscurePassword ? 'Mostrar' : 'Ocultar',
+                                icon: Icon(
+                                  _obscurePassword
+                                      ? Icons.visibility_outlined
+                                      : Icons.visibility_off_outlined,
+                                ),
+                                onPressed: () => setState(
+                                  () => _obscurePassword = !_obscurePassword,
+                                ),
+                              ),
+                            ),
+                            validator: BackendValidators.validateRegisterPassword,
+                          ),
+                          FieldChecklist(
+                            items: [
+                              ChecklistRequirement(
+                                label: '8-12 caracteres',
+                                met: pwStatus.lengthOk,
+                              ),
+                              ChecklistRequirement(
+                                label: 'Mayúscula',
+                                met: pwStatus.hasUpper,
+                              ),
+                              ChecklistRequirement(
+                                label: 'Minúscula',
+                                met: pwStatus.hasLower,
+                              ),
+                              ChecklistRequirement(
+                                label: 'Número',
+                                met: pwStatus.hasNumber,
+                              ),
+                              ChecklistRequirement(
+                                label: 'Símbolo',
+                                met: pwStatus.hasSpecial,
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 14),
+                          TextFormField(
+                            controller: _confirmPasswordCtrl,
+                            obscureText: _obscureConfirmPassword,
+                            maxLength: 12,
+                            decoration: InputDecoration(
+                              labelText: 'Confirmar contraseña *',
+                              counterText: '',
+                              prefixIcon: const Icon(Icons.lock_reset_rounded),
+                              suffixIcon: IconButton(
+                                tooltip: _obscureConfirmPassword
+                                    ? 'Mostrar'
+                                    : 'Ocultar',
+                                icon: Icon(
+                                  _obscureConfirmPassword
+                                      ? Icons.visibility_outlined
+                                      : Icons.visibility_off_outlined,
+                                ),
+                                onPressed: () => setState(
+                                  () => _obscureConfirmPassword =
+                                      !_obscureConfirmPassword,
+                                ),
+                              ),
+                            ),
+                            validator: (v) =>
+                                BackendValidators.validateConfirmPassword(
+                              v,
+                              _passwordCtrl.text,
+                            ),
+                          ),
+                          FieldChecklist(
+                            items: [
+                              ChecklistRequirement(
+                                label: 'Las contraseñas coinciden',
+                                met: _confirmPasswordCtrl.text.isNotEmpty &&
+                                    _confirmPasswordCtrl.text ==
+                                        _passwordCtrl.text,
+                              ),
+                            ],
+                          ),
+                        ],
                       ),
-                      const SizedBox(height: 12),
-                      DropdownButtonFormField<String>(
-                        initialValue: _estado,
-                        decoration: const InputDecoration(labelText: 'Estado *'),
-                        items: _estadosMexico
-                            .map((e) => DropdownMenuItem(
-                                  value: e,
-                                  child: Text(e.replaceAll('_', ' ')),
-                                ))
-                            .toList(),
-                        onChanged: (v) => setState(() => _estado = v ?? 'CIUDAD_DE_MEXICO'),
-                      ),
-                      const SizedBox(height: 12),
-                      TextFormField(
-                        controller: _cpCtrl,
-                        keyboardType: TextInputType.number,
-                        maxLength: 5,
-                        inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                        decoration: const InputDecoration(labelText: 'Código postal *'),
-                        validator: BackendValidators.validatePostalCode,
-                      ),
-                      const SizedBox(height: 22),
-                      _sectionTitle('3. Contacto y credenciales'),
-                      const SizedBox(height: 10),
-                      TextFormField(
-                        controller: _correoCtrl,
-                        keyboardType: TextInputType.emailAddress,
-                        decoration: const InputDecoration(labelText: 'Correo electrónico *'),
-                        validator: BackendValidators.validateEmail,
-                      ),
-                      const SizedBox(height: 12),
-                      TextFormField(
-                        controller: _telefonoCtrl,
-                        keyboardType: TextInputType.phone,
-                        maxLength: 10,
-                        inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                        decoration: const InputDecoration(
-                          labelText: 'Teléfono móvil (10 dígitos) *',
-                          helperText: 'Los últimos 4 dígitos serán tu NIP transaccional inicial.',
-                        ),
-                        validator: BackendValidators.validatePhone,
-                      ),
-                      const SizedBox(height: 12),
-                      TextFormField(
-                        controller: _passwordCtrl,
-                        obscureText: _obscurePassword,
-                        maxLength: 12,
-                        decoration: InputDecoration(
-                          labelText: 'Contraseña (8 a 12 caracteres) *',
-                          helperText: 'Mayúscula, minúscula, número y símbolo (@#\$%^&+=!._-*)',
-                          suffixIcon: IconButton(
-                            icon: Icon(_obscurePassword ? Icons.visibility_outlined : Icons.visibility_off_outlined),
-                            onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
+                      const SizedBox(height: 18),
+
+                      // Pending fields summary
+                      if (pending.isNotEmpty) ...[
+                        Container(
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            color: context.gpPrimarySoft,
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(color: context.gpBorder),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Icon(
+                                    Icons.checklist_rounded,
+                                    size: 19,
+                                    color: context.gpPrimary,
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Text(
+                                    'Campos pendientes (${pending.length}):',
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.w700,
+                                      fontSize: 14,
+                                      color: context.gpTextPrimary,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 6),
+                              Text(
+                                pending.join(' · '),
+                                style: TextStyle(
+                                  fontSize: 13.5,
+                                  color: context.gpTextSecondary,
+                                  height: 1.4,
+                                ),
+                              ),
+                            ],
                           ),
                         ),
-                        validator: BackendValidators.validateRegisterPassword,
-                      ),
-                      const SizedBox(height: 24),
+                        const SizedBox(height: 16),
+                      ],
+
                       PrimaryActionButton(
-                        label: 'Registrarme y crear cuenta',
+                        key: const Key('register_submit_button'),
+                        label: 'Crear cuenta bancaria',
                         icon: Icons.person_add_alt_1_rounded,
                         isLoading: state.isBusy,
-                        onPressed: _submit,
+                        onPressed: isFormValid ? _submit : null,
                       ),
-                      const SizedBox(height: 24),
+                      const SizedBox(height: 28),
                     ],
                   ),
                 ),
@@ -350,12 +1109,86 @@ class _RegisterScreenState extends State<RegisterScreen> {
     );
   }
 
-  Widget _sectionTitle(String text) => Text(
-        text,
-        style: const TextStyle(
-          fontSize: 16,
-          fontWeight: FontWeight.w700,
-          color: AppTheme.primaryLight,
+  Widget _sectionCard(
+    BuildContext context, {
+    required String step,
+    required String title,
+    required String subtitle,
+    required List<Widget> children,
+  }) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Container(
+                  width: 30,
+                  height: 30,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: context.gpPrimarySolid,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(
+                    step,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w800,
+                      fontSize: 15,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    title,
+                    style: TextStyle(
+                      fontSize: 17.5,
+                      fontWeight: FontWeight.w800,
+                      color: context.gpTextPrimary,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Text(
+              subtitle,
+              style: TextStyle(
+                fontSize: 13.5,
+                color: context.gpTextSecondary,
+                height: 1.35,
+              ),
+            ),
+            const SizedBox(height: 16),
+            ...children,
+          ],
         ),
-      );
+      ),
+    );
+  }
+
+  Widget _responsiveRow(Widget first, Widget second) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth < 500) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [first, const SizedBox(height: 14), second],
+          );
+        }
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(child: first),
+            const SizedBox(width: 12),
+            Expanded(child: second),
+          ],
+        );
+      },
+    );
+  }
 }

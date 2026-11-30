@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../../core/config/app_config.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/validators/backend_validators.dart';
+import '../../../../core/widgets/app_alerts.dart';
 import '../../../../core/widgets/common_widgets.dart';
 import '../../../accounts/data/account_repository.dart';
 import '../../../accounts/presentation/cubit/account_cubit.dart';
@@ -44,10 +46,19 @@ class _PurchaseScreenState extends State<PurchaseScreen> {
     super.dispose();
   }
 
+  double get _effectiveAmount {
+    if (widget.product.isOpenAmount) {
+      return double.tryParse(_amountCtrl.text.trim()) ?? 0.0;
+    }
+    return widget.product.fixedPrice ?? 0.0;
+  }
+
   Future<void> _confirmAndSubmit(BankAccount? account) async {
     if (account == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('No hay una cuenta activa disponible para realizar el pago.')),
+      await AppAlerts.error(
+        context,
+        title: 'Cuenta no disponible',
+        message: 'No hay una cuenta activa disponible para realizar el pago.',
       );
       return;
     }
@@ -58,59 +69,47 @@ class _PurchaseScreenState extends State<PurchaseScreen> {
         : widget.product.fixedPrice;
 
     if (monto != null && monto > account.saldo) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'Saldo insuficiente. Disponible: ${Formatters.currency(account.saldo)}.',
-          ),
-        ),
+      await AppAlerts.warning(
+        context,
+        title: 'Saldo insuficiente',
+        message:
+            'Tu saldo disponible es ${Formatters.currency(account.saldo)} y el importe a pagar es ${Formatters.currency(monto)}.',
       );
       return;
     }
 
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: AppTheme.cardDark,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: const Text('Confirmar compra'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
+    final confirmed = await AppAlerts.confirm(
+      context,
+      title: 'Confirmar compra',
+      confirmLabel: 'Confirmar pago',
+      cancelLabel: 'Cancelar',
+      kind: AlertKind.info,
+      content: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: context.gpPrimarySoft,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: context.gpBorder),
+        ),
+        child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Producto: ${widget.product.nombreProducto}'),
-            const SizedBox(height: 6),
-            Text('Destino: ${_targetCtrl.text.trim()}'),
-            const SizedBox(height: 6),
-            Text(
-              'Importe: ${monto != null ? Formatters.currency(monto) : "Según catálogo"}',
-              style: const TextStyle(
-                color: AppTheme.primaryLight,
-                fontWeight: FontWeight.w700,
-              ),
+            _confirmRow(context, 'Producto', widget.product.nombreProducto),
+            _confirmRow(context, 'Destino', _targetCtrl.text.trim()),
+            _confirmRow(
+              context,
+              'Importe',
+              monto != null ? Formatters.currency(monto) : 'Según catálogo',
+              highlight: true,
             ),
-            const SizedBox(height: 6),
-            Text(
-              'Cuenta cargo: ${account.numeroCuenta}',
-              style: const TextStyle(color: AppTheme.textSecondary, fontSize: 13),
-            ),
+            _confirmRow(context, 'Cuenta cargo', account.numeroCuenta),
           ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('Cancelar'),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(minimumSize: const Size(140, 44)),
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text('Confirmar pago'),
-          ),
-        ],
       ),
     );
 
-    if (confirmed != true || !mounted) return;
+    if (!confirmed || !mounted) return;
 
     await context.read<PurchaseCubit>().submitPurchase(
           numeroCuenta: account.numeroCuenta,
@@ -120,6 +119,38 @@ class _PurchaseScreenState extends State<PurchaseScreen> {
           monto: widget.product.isOpenAmount ? monto : null,
           passwordOPin: _pinCtrl.text.trim(),
         );
+  }
+
+  Widget _confirmRow(
+    BuildContext context,
+    String label,
+    String value, {
+    bool highlight = false,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Text(
+            label,
+            style: TextStyle(fontSize: 13.5, color: context.gpTextSecondary),
+          ),
+          const SizedBox(width: 8),
+          Flexible(
+            child: Text(
+              value,
+              textAlign: TextAlign.right,
+              style: TextStyle(
+                fontSize: highlight ? 15.5 : 14,
+                fontWeight: highlight ? FontWeight.w800 : FontWeight.w700,
+                color: highlight ? context.gpPrimary : context.gpTextPrimary,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   Future<void> _openTicket(int folio) async {
@@ -132,24 +163,85 @@ class _PurchaseScreenState extends State<PurchaseScreen> {
   Widget build(BuildContext context) {
     final accountState = context.watch<AccountCubit>().state;
     final account = accountState.selectedAccount;
+    final isPhoneOnly =
+        !widget.product.isReferencePayment && !widget.product.isOpenAmount;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Procesar compra')),
+      appBar: AppBar(
+        title: const Text('Procesar compra'),
+        actions: const [
+          Padding(
+            padding: EdgeInsets.only(right: 12),
+            child: ThemeToggleButton(),
+          ),
+        ],
+      ),
       body: SafeArea(
         child: BlocConsumer<PurchaseCubit, PurchaseState>(
+          listenWhen: (prev, curr) =>
+              prev.outcomeType != curr.outcomeType && curr.outcomeType != null,
           listener: (context, state) {
-            if (state.outcomeType == TransactionOutcomeType.success) {
+            final outcome = state.outcomeType;
+            if (outcome == TransactionOutcomeType.success) {
               context.read<AccountCubit>().loadAccounts(force: true);
               if (account != null) {
                 context.read<HistoryCubit>().loadInitial(account.numeroCuenta);
               }
+              AppAlerts.toast(
+                context,
+                message: state.message ?? 'Compra aplicada exitosamente.',
+                kind: AlertKind.success,
+              );
+            } else if (outcome == TransactionOutcomeType.rejected) {
+              context.read<HistoryCubit>().recordRejectedAttempt(
+                    upc: widget.product.idProducto,
+                    producto: widget.product.nombreProducto,
+                    monto: _effectiveAmount,
+                    motivoRechazo:
+                        state.message ?? 'La operación fue rechazada.',
+                    codigoProveedor: state.providerCode,
+                    referencia: _targetCtrl.text.trim(),
+                  );
+              context.read<AccountCubit>().loadAccounts(force: true);
+              if (account != null) {
+                context.read<HistoryCubit>().loadInitial(account.numeroCuenta);
+              }
+              AppAlerts.error(
+                context,
+                title: 'Compra rechazada',
+                message: state.message ?? 'No fue posible aplicar la compra.',
+              );
+            } else if (outcome == TransactionOutcomeType.pending) {
+              if (account != null) {
+                context.read<HistoryCubit>().loadInitial(account.numeroCuenta);
+              }
+              AppAlerts.warning(
+                context,
+                title: 'Operación pendiente',
+                message: state.message ??
+                    'La operación quedó pendiente de conciliación.',
+              );
+            } else if (outcome == TransactionOutcomeType.timeout) {
+              AppAlerts.warning(
+                context,
+                title: 'Tiempo de espera agotado',
+                message: state.message ??
+                    'Usa "Verificar estado real" con la misma clave de idempotencia para evitar cargos duplicados.',
+              );
+            } else if (outcome == TransactionOutcomeType.communicationError) {
+              AppAlerts.error(
+                context,
+                title: 'Error de comunicación',
+                message: state.message ??
+                    'No fue posible conectar con el proveedor (sin cargo aplicado).',
+              );
             }
           },
           builder: (context, state) {
             return SingleChildScrollView(
               padding: const EdgeInsets.all(20),
               child: ResponsiveBox(
-                maxWidth: 560,
+                maxWidth: 580,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -161,15 +253,22 @@ class _PurchaseScreenState extends State<PurchaseScreen> {
                             ClipRRect(
                               borderRadius: BorderRadius.circular(12),
                               child: Container(
-                                width: 52,
-                                height: 52,
-                                color: AppTheme.surfaceDark,
+                                width: 56,
+                                height: 56,
+                                padding: const EdgeInsets.all(4),
+                                decoration: BoxDecoration(
+                                  color: context.gpPrimarySoft,
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(color: context.gpBorder),
+                                ),
                                 child: Image.network(
-                                  widget.product.resolveLogoUrl(AppConfig.apiBaseUrl),
+                                  widget.product
+                                      .resolveLogoUrl(AppConfig.apiBaseUrl),
                                   fit: BoxFit.contain,
-                                  errorBuilder: (_, _, _) => const Icon(
+                                  errorBuilder: (_, _, _) => Icon(
                                     Icons.receipt_long_rounded,
-                                    color: AppTheme.primaryLight,
+                                    color: context.gpPrimary,
+                                    size: 28,
                                   ),
                                 ),
                               ),
@@ -181,26 +280,28 @@ class _PurchaseScreenState extends State<PurchaseScreen> {
                                 children: [
                                   Text(
                                     widget.product.nombreProducto,
-                                    style: const TextStyle(
-                                      fontSize: 16,
-                                      fontWeight: FontWeight.w700,
+                                    style: TextStyle(
+                                      fontSize: 17.5,
+                                      fontWeight: FontWeight.w800,
+                                      color: context.gpTextPrimary,
                                     ),
                                   ),
-                                  const SizedBox(height: 2),
+                                  const SizedBox(height: 3),
                                   Text(
                                     widget.product.category,
-                                    style: const TextStyle(
-                                      color: AppTheme.primaryLight,
-                                      fontSize: 13,
+                                    style: TextStyle(
+                                      color: context.gpPrimary,
+                                      fontWeight: FontWeight.w600,
+                                      fontSize: 14,
                                     ),
                                   ),
                                   if (widget.product.legend.isNotEmpty) ...[
-                                    const SizedBox(height: 2),
+                                    const SizedBox(height: 3),
                                     Text(
                                       widget.product.legend,
-                                      style: const TextStyle(
-                                        color: AppTheme.textSecondary,
-                                        fontSize: 12,
+                                      style: TextStyle(
+                                        color: context.gpTextSecondary,
+                                        fontSize: 13,
                                       ),
                                     ),
                                   ],
@@ -211,7 +312,7 @@ class _PurchaseScreenState extends State<PurchaseScreen> {
                         ),
                       ),
                     ),
-                    const SizedBox(height: 14),
+                    const SizedBox(height: 16),
                     if (state.outcomeType != null) ...[
                       _OutcomeCard(
                         state: state,
@@ -230,109 +331,149 @@ class _PurchaseScreenState extends State<PurchaseScreen> {
                     if (state.outcomeType != TransactionOutcomeType.success)
                       Card(
                         child: Padding(
-                          padding: const EdgeInsets.all(18),
+                          padding: const EdgeInsets.all(20),
                           child: Form(
                             key: _formKey,
+                            autovalidateMode: AutovalidateMode.onUserInteraction,
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
                                 if (account != null)
                                   Container(
-                                    padding: const EdgeInsets.all(12),
+                                    padding: const EdgeInsets.all(14),
                                     decoration: BoxDecoration(
-                                      color: AppTheme.surfaceDark,
-                                      borderRadius: BorderRadius.circular(10),
+                                      color: context.gpPrimarySoft,
+                                      borderRadius: BorderRadius.circular(12),
+                                      border: Border.all(color: context.gpBorder),
                                     ),
                                     child: Row(
-                                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.spaceBetween,
                                       children: [
                                         Text(
                                           'Cuenta: ${account.numeroCuenta}',
-                                          style: const TextStyle(fontSize: 13),
+                                          style: TextStyle(
+                                            fontSize: 14,
+                                            fontWeight: FontWeight.w600,
+                                            color: context.gpTextPrimary,
+                                          ),
                                         ),
                                         Text(
                                           Formatters.currency(account.saldo),
-                                          style: const TextStyle(
-                                            color: AppTheme.primaryLight,
-                                            fontWeight: FontWeight.w700,
+                                          style: TextStyle(
+                                            color: context.gpPrimary,
+                                            fontWeight: FontWeight.w800,
+                                            fontSize: 16,
                                           ),
                                         ),
                                       ],
                                     ),
                                   ),
-                                const SizedBox(height: 14),
+                                const SizedBox(height: 16),
                                 TextFormField(
                                   key: const Key('purchase_target_field'),
                                   controller: _targetCtrl,
                                   enabled: !state.isSubmitting,
+                                  keyboardType: isPhoneOnly
+                                      ? TextInputType.phone
+                                      : TextInputType.text,
+                                  maxLength: isPhoneOnly ? 10 : 30,
+                                  inputFormatters: isPhoneOnly
+                                      ? [FilteringTextInputFormatter.digitsOnly]
+                                      : [
+                                          FilteringTextInputFormatter.allow(
+                                            RegExp(r'[A-Za-z0-9]'),
+                                          ),
+                                        ],
                                   decoration: InputDecoration(
-                                    labelText: widget.product.targetFieldLabel,
-                                    prefixIcon: const Icon(Icons.phone_android_outlined),
+                                    labelText: '${widget.product.targetFieldLabel} *',
+                                    counterText: '',
+                                    prefixIcon: Icon(
+                                      isPhoneOnly
+                                          ? Icons.phone_android_rounded
+                                          : Icons.tag_rounded,
+                                    ),
                                   ),
-                                  validator: (v) =>
-                                      BackendValidators.validateTargetReferenceOrPhone(
+                                  validator: (v) => BackendValidators
+                                      .validateTargetReferenceOrPhone(
                                     value: v,
-                                    isReferencePayment: widget.product.isReferencePayment,
+                                    isReferencePayment:
+                                        widget.product.isReferencePayment,
                                     isOpenAmount: widget.product.isOpenAmount,
                                   ),
                                 ),
-                                const SizedBox(height: 14),
+                                const SizedBox(height: 16),
                                 TextFormField(
                                   key: const Key('purchase_amount_field'),
                                   controller: _amountCtrl,
-                                  enabled: widget.product.isOpenAmount && !state.isSubmitting,
+                                  enabled: widget.product.isOpenAmount &&
+                                      !state.isSubmitting,
                                   keyboardType:
-                                      const TextInputType.numberWithOptions(decimal: true),
+                                      const TextInputType.numberWithOptions(
+                                    decimal: true,
+                                  ),
+                                  inputFormatters: [
+                                    DecimalAmountInputFormatter(),
+                                  ],
                                   decoration: InputDecoration(
                                     labelText: widget.product.isOpenAmount
-                                        ? 'Monto a pagar (MXN)'
+                                        ? 'Monto a pagar (MXN) *'
                                         : 'Precio fijo del producto (MXN)',
-                                    prefixIcon: const Icon(Icons.attach_money_rounded),
+                                    prefixIcon:
+                                        const Icon(Icons.attach_money_rounded),
                                   ),
                                   validator: widget.product.isOpenAmount
                                       ? BackendValidators.validateOpenAmount
                                       : null,
                                 ),
-                                const SizedBox(height: 14),
+                                const SizedBox(height: 16),
                                 TextFormField(
                                   key: const Key('purchase_pin_field'),
                                   controller: _pinCtrl,
                                   enabled: !state.isSubmitting,
                                   obscureText: _obscurePin,
                                   decoration: InputDecoration(
-                                    labelText: 'NIP transaccional o contraseña',
-                                    prefixIcon: const Icon(Icons.lock_outline),
+                                    labelText: 'NIP transaccional o contraseña *',
+                                    prefixIcon:
+                                        const Icon(Icons.lock_outline_rounded),
                                     suffixIcon: IconButton(
-                                      icon: Icon(_obscurePin
-                                          ? Icons.visibility_outlined
-                                          : Icons.visibility_off_outlined),
-                                      onPressed: () =>
-                                          setState(() => _obscurePin = !_obscurePin),
+                                      tooltip: _obscurePin ? 'Mostrar' : 'Ocultar',
+                                      icon: Icon(
+                                        _obscurePin
+                                            ? Icons.visibility_outlined
+                                            : Icons.visibility_off_outlined,
+                                      ),
+                                      onPressed: () => setState(
+                                        () => _obscurePin = !_obscurePin,
+                                      ),
                                     ),
                                   ),
                                   validator: BackendValidators
                                       .validateAuthorizationPinOrPassword,
                                 ),
-                                const SizedBox(height: 10),
+                                const SizedBox(height: 12),
                                 Text(
                                   'Clave de idempotencia: ${state.idempotencyKey}',
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontFamily: 'monospace',
-                                    fontSize: 11,
-                                    color: AppTheme.textSecondary,
+                                    fontSize: 11.5,
+                                    color: context.gpTextSecondary,
                                   ),
                                 ),
-                                const SizedBox(height: 18),
+                                const SizedBox(height: 20),
                                 PrimaryActionButton(
                                   key: const Key('purchase_submit_button'),
-                                  label: state.outcomeType == TransactionOutcomeType.timeout
+                                  label: state.outcomeType ==
+                                          TransactionOutcomeType.timeout
                                       ? 'Usa "Verificar estado real" arriba'
                                       : 'Pagar ahora',
                                   icon: Icons.payments_outlined,
                                   isLoading: state.isSubmitting,
                                   onPressed: (state.isSubmitting ||
-                                          state.outcomeType == TransactionOutcomeType.timeout ||
-                                          state.outcomeType == TransactionOutcomeType.pending)
+                                          state.outcomeType ==
+                                              TransactionOutcomeType.timeout ||
+                                          state.outcomeType ==
+                                              TransactionOutcomeType.pending)
                                       ? null
                                       : () => _confirmAndSubmit(account),
                                 ),
@@ -371,27 +512,27 @@ class _OutcomeCard extends StatelessWidget {
     final (title, color, icon) = switch (type) {
       TransactionOutcomeType.success => (
           'Compra exitosa',
-          AppTheme.success,
+          context.gpSuccess,
           Icons.check_circle_rounded,
         ),
       TransactionOutcomeType.pending => (
           'Compra pendiente de conciliación',
-          AppTheme.warning,
+          context.gpWarning,
           Icons.hourglass_top_rounded,
         ),
       TransactionOutcomeType.rejected => (
           'Compra rechazada',
-          AppTheme.danger,
+          context.gpDanger,
           Icons.cancel_rounded,
         ),
       TransactionOutcomeType.communicationError => (
           'Error de comunicación (sin cargo)',
-          AppTheme.danger,
+          context.gpDanger,
           Icons.wifi_off_rounded,
         ),
       TransactionOutcomeType.timeout => (
           'Tiempo de espera agotado',
-          AppTheme.warning,
+          context.gpWarning,
           Icons.timer_off_rounded,
         ),
     };
@@ -399,8 +540,8 @@ class _OutcomeCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(16),
+        color: color.withValues(alpha: context.isDarkMode ? 0.16 : 0.10),
+        borderRadius: BorderRadius.circular(18),
         border: Border.all(color: color.withValues(alpha: 0.45)),
       ),
       child: Column(
@@ -408,14 +549,14 @@ class _OutcomeCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              Icon(icon, color: color, size: 26),
+              Icon(icon, color: color, size: 28),
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
                   title,
                   style: TextStyle(
                     color: color,
-                    fontSize: 16,
+                    fontSize: 17.5,
                     fontWeight: FontWeight.w800,
                   ),
                 ),
@@ -424,25 +565,45 @@ class _OutcomeCard extends StatelessWidget {
           ),
           if (state.message != null) ...[
             const SizedBox(height: 8),
-            Text(state.message!, style: const TextStyle(fontSize: 13.5)),
+            Text(
+              state.message!,
+              style: TextStyle(
+                fontSize: 14.5,
+                color: context.gpTextPrimary,
+                height: 1.4,
+              ),
+            ),
           ],
           if (state.providerCode != null) ...[
             const SizedBox(height: 6),
             Text(
               'Código de proveedor: ${state.providerCode}',
-              style: const TextStyle(color: AppTheme.textSecondary, fontSize: 12.5),
+              style: TextStyle(color: context.gpTextSecondary, fontSize: 13.5),
             ),
           ],
           if (state.response != null) ...[
             const SizedBox(height: 10),
-            Text('Folio: #${state.response!.folioTransaccion}'),
-            Text('UPC: ${state.response!.upc}'),
+            Text(
+              'Folio: #${state.response!.folioTransaccion}',
+              style: TextStyle(color: context.gpTextPrimary, fontSize: 14),
+            ),
+            Text(
+              'UPC: ${state.response!.upc}',
+              style: TextStyle(color: context.gpTextPrimary, fontSize: 14),
+            ),
             if (state.response!.numAutorizacion != null)
-              Text('Autorización: ${state.response!.numAutorizacion}'),
+              Text(
+                'Autorización: ${state.response!.numAutorizacion}',
+                style: TextStyle(color: context.gpTextPrimary, fontSize: 14),
+              ),
             if (state.response!.nuevoSaldo != null)
               Text(
                 'Nuevo saldo: ${Formatters.currency(state.response!.nuevoSaldo!)}',
-                style: const TextStyle(fontWeight: FontWeight.w700),
+                style: TextStyle(
+                  fontWeight: FontWeight.w800,
+                  color: context.gpTextPrimary,
+                  fontSize: 15,
+                ),
               ),
           ],
           const SizedBox(height: 14),
@@ -473,81 +634,166 @@ class _OutcomeCard extends StatelessWidget {
   }
 }
 
-Future<void> showTicketModal(BuildContext context, TransactionTicket ticket) {
+Future<void> showTicketModal(
+  BuildContext context,
+  TransactionTicket ticket, {
+  String? rejectionReason,
+}) {
+  final normalized = ticket.estatus.trim().toUpperCase();
+  final isSuccess = normalized == 'EXITOSA';
+  final isRejected = normalized == 'RECHAZADA' ||
+      normalized == 'FALLIDA' ||
+      normalized == 'ERROR' ||
+      normalized == 'CANCELADA';
+
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
-    backgroundColor: AppTheme.cardDark,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+    backgroundColor: context.gpCard,
+    shape: RoundedRectangleBorder(
+      borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
+      side: BorderSide(color: context.gpBorder),
     ),
-    builder: (ctx) => Padding(
-      padding: const EdgeInsets.fromLTRB(22, 22, 22, 28),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
+    builder: (ctx) {
+      final statusColor = isSuccess
+          ? ctx.gpSuccess
+          : (isRejected ? ctx.gpDanger : ctx.gpWarning);
+
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(22, 22, 22, 28),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Icon(Icons.receipt_long_rounded, color: AppTheme.primaryLight),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  ticket.titulo,
-                  style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+              Row(
+                children: [
+                  const BrandLogo(size: 36, borderRadius: 9),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          ticket.titulo,
+                          style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w800,
+                            color: ctx.gpTextPrimary,
+                          ),
+                        ),
+                        Text(
+                          ticket.emisor,
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: ctx.gpTextSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    onPressed: () => Navigator.of(ctx).pop(),
+                    icon: Icon(Icons.close_rounded, color: ctx.gpTextSecondary),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                decoration: BoxDecoration(
+                  color: statusColor.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: statusColor.withValues(alpha: 0.35)),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(
+                      isSuccess
+                          ? Icons.check_circle_rounded
+                          : (isRejected
+                              ? Icons.cancel_rounded
+                              : Icons.hourglass_top_rounded),
+                      color: statusColor,
+                      size: 20,
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      'Estatus: ${ticket.estatus}',
+                      style: TextStyle(
+                        color: statusColor,
+                        fontWeight: FontWeight.w800,
+                        fontSize: 14.5,
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              IconButton(
+              if (rejectionReason != null && rejectionReason.trim().isNotEmpty) ...[
+                const SizedBox(height: 10),
+                FeedbackBanner(message: rejectionReason, isError: true),
+              ],
+              const SizedBox(height: 12),
+              Divider(color: ctx.gpBorder),
+              if (ticket.folio > 0) _ticketLine(ctx, 'Folio', '#${ticket.folio}'),
+              _ticketLine(ctx, 'Producto', ticket.producto),
+              if (ticket.servicio.isNotEmpty)
+                _ticketLine(ctx, 'Servicio', ticket.servicio),
+              if (ticket.referenciaOTelefono.isNotEmpty)
+                _ticketLine(ctx, 'Referencia / Teléfono', ticket.referenciaOTelefono),
+              _ticketLine(ctx, 'Importe', Formatters.currency(ticket.monto)),
+              if (ticket.numeroCuenta.isNotEmpty)
+                _ticketLine(ctx, 'Cuenta', ticket.numeroCuenta),
+              if (ticket.upc.isNotEmpty) _ticketLine(ctx, 'UPC', ticket.upc),
+              if (ticket.numeroAutorizacion != null)
+                _ticketLine(ctx, 'Autorización', ticket.numeroAutorizacion!),
+              if (ticket.idTransaccionProveedor != null)
+                _ticketLine(ctx, 'ID Proveedor', ticket.idTransaccionProveedor!),
+              _ticketLine(ctx, 'Fecha', Formatters.dateTime(ticket.fechaOperacion)),
+              if (ticket.leyenda != null && ticket.leyenda!.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                Text(
+                  ticket.leyenda!,
+                  style: TextStyle(
+                    color: ctx.gpTextSecondary,
+                    fontSize: 13,
+                    height: 1.4,
+                  ),
+                ),
+              ],
+              const SizedBox(height: 18),
+              ElevatedButton(
                 onPressed: () => Navigator.of(ctx).pop(),
-                icon: const Icon(Icons.close),
+                child: const Text('Cerrar comprobante'),
               ),
             ],
           ),
-          const Divider(),
-          _ticketLine('Emisor', ticket.emisor),
-          _ticketLine('Folio', '#${ticket.folio}'),
-          _ticketLine('Estatus', ticket.estatus),
-          _ticketLine('Producto', ticket.producto),
-          _ticketLine('Servicio', ticket.servicio),
-          _ticketLine('Referencia / Teléfono', ticket.referenciaOTelefono),
-          _ticketLine('Importe', Formatters.currency(ticket.monto)),
-          _ticketLine('Cuenta', ticket.numeroCuenta),
-          _ticketLine('UPC', ticket.upc),
-          if (ticket.numeroAutorizacion != null)
-            _ticketLine('Autorización', ticket.numeroAutorizacion!),
-          if (ticket.idTransaccionProveedor != null)
-            _ticketLine('ID Proveedor', ticket.idTransaccionProveedor!),
-          _ticketLine('Fecha', Formatters.dateTime(ticket.fechaOperacion)),
-          if (ticket.leyenda != null && ticket.leyenda!.isNotEmpty) ...[
-            const SizedBox(height: 10),
-            Text(
-              ticket.leyenda!,
-              style: const TextStyle(color: AppTheme.textSecondary, fontSize: 12),
-            ),
-          ],
-          const SizedBox(height: 16),
-          ElevatedButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('Cerrar comprobante'),
-          ),
-        ],
-      ),
-    ),
+        ),
+      );
+    },
   );
 }
 
-Widget _ticketLine(String label, String value) => Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
+Widget _ticketLine(BuildContext context, String label, String value) => Padding(
+      padding: const EdgeInsets.symmetric(vertical: 5),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(label, style: const TextStyle(color: AppTheme.textSecondary, fontSize: 13)),
+          Text(
+            label,
+            style: TextStyle(color: context.gpTextSecondary, fontSize: 14),
+          ),
           const SizedBox(width: 12),
           Flexible(
             child: Text(
               value,
               textAlign: TextAlign.right,
-              style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5),
+              style: TextStyle(
+                fontWeight: FontWeight.w700,
+                fontSize: 14.5,
+                color: context.gpTextPrimary,
+              ),
             ),
           ),
         ],

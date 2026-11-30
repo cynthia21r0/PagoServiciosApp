@@ -14,6 +14,16 @@ class AppConfig {
     defaultValue: '',
   );
 
+  static const String postaliaApiUrl = String.fromEnvironment(
+    'POSTALIA_API_URL',
+    defaultValue: 'https://postalia.com.mx/api/codigos-postales',
+  );
+
+  static const String postaliaApiKey = String.fromEnvironment(
+    'POSTALIA_API_KEY',
+    defaultValue: '230|bTtmlBGQrmaHUo2kvlsinwDzt7ChFRFwHHuWes8Lc984830e',
+  );
+
   static String get apiBaseUrl {
     if (_definedBaseUrl.isNotEmpty) {
       return _definedBaseUrl.endsWith('/')

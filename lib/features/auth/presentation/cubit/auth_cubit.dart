@@ -87,6 +87,7 @@ class AuthCubit extends Cubit<AuthState> {
     required RegisterUseCase registerUseCase,
     required RequestPinOtpUseCase requestPinOtpUseCase,
     required ChangePinUseCase changePinUseCase,
+    CheckEmailAvailableUseCase? checkEmailAvailableUseCase,
   })  : _loginUseCase = loginUseCase,
         _validate2faUseCase = validate2faUseCase,
         _resendOtpUseCase = resendOtpUseCase,
@@ -95,6 +96,7 @@ class AuthCubit extends Cubit<AuthState> {
         _registerUseCase = registerUseCase,
         _requestPinOtpUseCase = requestPinOtpUseCase,
         _changePinUseCase = changePinUseCase,
+        _checkEmailAvailableUseCase = checkEmailAvailableUseCase,
         super(const AuthState());
 
   final LoginUseCase _loginUseCase;
@@ -105,6 +107,7 @@ class AuthCubit extends Cubit<AuthState> {
   final RegisterUseCase _registerUseCase;
   final RequestPinOtpUseCase _requestPinOtpUseCase;
   final ChangePinUseCase _changePinUseCase;
+  final CheckEmailAvailableUseCase? _checkEmailAvailableUseCase;
 
   Future<void> checkSession() async {
     emit(state.copyWith(status: AuthStatus.checking, clearError: true, clearInfo: true));
@@ -289,6 +292,29 @@ class AuthCubit extends Cubit<AuthState> {
     required String newPin,
   }) async {
     return _changePinUseCase(password: password, otp: otp, newPin: newPin);
+  }
+
+  Future<bool?> checkEmailAvailable(String email) async {
+    final useCase = _checkEmailAvailableUseCase;
+    if (useCase == null) return null;
+    try {
+      return await useCase(email);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Explicitly verifies the current session against the backend without clearing
+  /// navigation state unless the server actually rejects the token.
+  Future<AuthSession?> verifySessionWithServer() async {
+    final session = await _verifySessionUseCase();
+    if (session != null) {
+      emit(state.copyWith(
+        status: AuthStatus.authenticated,
+        session: session,
+      ));
+    }
+    return session;
   }
 
   Future<void> logout() async {

@@ -11,6 +11,10 @@ class HistoryItem extends Equatable {
     required this.estatus,
     this.numAutorizacion,
     this.fecha,
+    this.motivoRechazo,
+    this.codigoProveedor,
+    this.referencia,
+    this.localOnly = false,
   });
 
   final int folioTransaccion;
@@ -20,21 +24,53 @@ class HistoryItem extends Equatable {
   final String estatus;
   final String? numAutorizacion;
   final DateTime? fecha;
+  final String? motivoRechazo;
+  final String? codigoProveedor;
+  final String? referencia;
+  final bool localOnly;
 
-  bool get isSuccessful => estatus.toUpperCase() == 'EXITOSA';
+  String get normalizedStatus => estatus.trim().toUpperCase();
+
+  bool get isSuccessful => normalizedStatus == 'EXITOSA';
+
+  bool get isRejected =>
+      normalizedStatus == 'RECHAZADA' ||
+      normalizedStatus == 'FALLIDA' ||
+      normalizedStatus == 'ERROR' ||
+      normalizedStatus == 'CANCELADA';
+
+  bool get isPending =>
+      normalizedStatus == 'PENDIENTE' || normalizedStatus == 'EN_PROCESO';
 
   factory HistoryItem.fromJson(Map<String, dynamic> json) => HistoryItem(
         folioTransaccion: (json['folioTransaccion'] as num?)?.toInt() ?? 0,
         upc: json['upc']?.toString() ?? '',
         producto: json['producto']?.toString() ?? '',
         monto: (json['monto'] as num?)?.toDouble() ?? 0.0,
-        estatus: json['estatus']?.toString() ?? '',
+        estatus: json['estatus']?.toString() ?? 'PENDIENTE',
         numAutorizacion: json['numAutorizacion']?.toString(),
-        fecha: json['fecha'] != null ? DateTime.tryParse(json['fecha'].toString()) : null,
+        fecha: json['fecha'] != null
+            ? DateTime.tryParse(json['fecha'].toString())
+            : null,
+        motivoRechazo: (json['motivoRechazo'] ??
+                json['mensajeError'] ??
+                json['mensaje'] ??
+                json['detalle'])
+            ?.toString(),
+        codigoProveedor: json['codigoProveedor']?.toString(),
+        referencia: (json['referencia'] ?? json['telefono'])?.toString(),
       );
 
   @override
-  List<Object?> get props => [folioTransaccion, upc, estatus, monto];
+  List<Object?> get props => [
+        folioTransaccion,
+        upc,
+        producto,
+        estatus,
+        monto,
+        motivoRechazo,
+        localOnly,
+      ];
 }
 
 abstract class HistoryRepository {
@@ -42,6 +78,7 @@ abstract class HistoryRepository {
     required String numeroCuenta,
     int page = 0,
     int limit = 20,
+    bool soloExitosas = false,
   });
 }
 
@@ -53,11 +90,13 @@ class GetHistoryUseCase {
     required String numeroCuenta,
     int page = 0,
     int limit = 20,
+    bool soloExitosas = false,
   }) =>
       _repository.getSuccessfulHistory(
         numeroCuenta: numeroCuenta,
         page: page,
         limit: limit,
+        soloExitosas: soloExitosas,
       );
 }
 
@@ -71,6 +110,7 @@ class HistoryRepositoryImpl implements HistoryRepository {
     required String numeroCuenta,
     int page = 0,
     int limit = 20,
+    bool soloExitosas = false,
   }) async {
     final response = await _client.post<Map<String, dynamic>>(
       ApiEndpoints.transactionHistory,
@@ -78,7 +118,7 @@ class HistoryRepositoryImpl implements HistoryRepository {
         'numeroCuenta': numeroCuenta,
         'limite': limit,
         'pagina': page,
-        'soloExitosas': true,
+        'soloExitosas': soloExitosas,
       },
     );
     final raw = response.data?['data'];
@@ -86,7 +126,6 @@ class HistoryRepositoryImpl implements HistoryRepository {
     return raw
         .whereType<Map<String, dynamic>>()
         .map(HistoryItem.fromJson)
-        .where((item) => item.isSuccessful)
         .toList();
   }
 }

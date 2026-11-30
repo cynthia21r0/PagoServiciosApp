@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/widgets/app_alerts.dart';
+import '../../../../core/widgets/common_widgets.dart';
 import '../../../auth/presentation/cubit/auth_cubit.dart';
 import '../../../auth/presentation/screens/security_pin_screen.dart';
 import '../../../catalog/presentation/screens/catalog_screen.dart';
@@ -13,10 +15,9 @@ class HomeShellScreen extends StatefulWidget {
   State<HomeShellScreen> createState() => _HomeShellScreenState();
 }
 
-class _HomeShellScreenState extends State<HomeShellScreen> with WidgetsBindingObserver {
+class _HomeShellScreenState extends State<HomeShellScreen>
+    with WidgetsBindingObserver {
   int _index = 0;
-
-  static const _titles = ['Catálogo GestoPago', 'Historial de compras', 'Seguridad y cuenta'];
 
   @override
   void initState() {
@@ -33,13 +34,27 @@ class _HomeShellScreenState extends State<HomeShellScreen> with WidgetsBindingOb
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed && mounted) {
-      context.read<AuthCubit>().checkSession();
+      context.read<AuthCubit>().verifySessionWithServer().catchError((_) => null);
     }
+  }
+
+  Future<void> _confirmLogout() async {
+    final confirmed = await AppAlerts.confirm(
+      context,
+      title: '¿Cerrar sesión?',
+      message:
+          'Se cerrará tu sesión activa en este dispositivo y se invalidará el token actual.',
+      confirmLabel: 'Cerrar sesión',
+      cancelLabel: 'Cancelar',
+      isDanger: true,
+    );
+    if (!confirmed || !mounted) return;
+    await context.read<AuthCubit>().logout();
   }
 
   @override
   Widget build(BuildContext context) {
-    final pages = const [
+    const pages = [
       CatalogScreen(),
       HistoryScreen(),
       SecurityPinScreen(),
@@ -50,17 +65,48 @@ class _HomeShellScreenState extends State<HomeShellScreen> with WidgetsBindingOb
         final useRail = constraints.maxWidth >= 760;
         return Scaffold(
           appBar: AppBar(
-            title: Text(_titles[_index]),
+            titleSpacing: 16,
+            title: Row(
+              children: [
+                const BrandLogo(size: 34, borderRadius: 9),
+                const SizedBox(width: 10),
+                Flexible(
+                  child: Text(
+                    'GestoPago Banco Digital',
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 18.5,
+                      fontWeight: FontWeight.w800,
+                      color: context.gpTextPrimary,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            bottom: PreferredSize(
+              preferredSize: const Size.fromHeight(1),
+              child: Divider(height: 1, thickness: 1, color: context.gpBorder),
+            ),
             actions: [
-              IconButton(
-                tooltip: 'Verificar sesión activa',
-                icon: const Icon(Icons.verified_user_outlined),
-                onPressed: () => context.read<AuthCubit>().checkSession(),
-              ),
-              IconButton(
-                tooltip: 'Cerrar sesión',
-                icon: const Icon(Icons.logout_rounded),
-                onPressed: () => context.read<AuthCubit>().logout(),
+              const ThemeToggleButton(),
+              const SizedBox(width: 6),
+              Padding(
+                padding: const EdgeInsets.only(right: 12),
+                child: IconButton(
+                  tooltip: 'Cerrar sesión',
+                  onPressed: _confirmLogout,
+                  style: IconButton.styleFrom(
+                    backgroundColor: context.gpDanger.withValues(alpha: 0.10),
+                    foregroundColor: context.gpDanger,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                      side: BorderSide(
+                        color: context.gpDanger.withValues(alpha: 0.30),
+                      ),
+                    ),
+                  ),
+                  icon: const Icon(Icons.logout_rounded, size: 20),
+                ),
               ),
             ],
           ),
@@ -68,10 +114,24 @@ class _HomeShellScreenState extends State<HomeShellScreen> with WidgetsBindingOb
               ? Row(
                   children: [
                     NavigationRail(
-                      backgroundColor: AppTheme.surfaceDark,
+                      backgroundColor: context.gpSurface,
+                      indicatorColor: context.gpPrimarySoft,
                       selectedIndex: _index,
                       onDestinationSelected: (i) => setState(() => _index = i),
                       labelType: NavigationRailLabelType.all,
+                      selectedIconTheme: IconThemeData(color: context.gpPrimary),
+                      unselectedIconTheme:
+                          IconThemeData(color: context.gpTextSecondary),
+                      selectedLabelTextStyle: TextStyle(
+                        color: context.gpPrimary,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 13.5,
+                      ),
+                      unselectedLabelTextStyle: TextStyle(
+                        color: context.gpTextSecondary,
+                        fontWeight: FontWeight.w500,
+                        fontSize: 13.5,
+                      ),
                       destinations: const [
                         NavigationRailDestination(
                           icon: Icon(Icons.storefront_outlined),
@@ -84,40 +144,44 @@ class _HomeShellScreenState extends State<HomeShellScreen> with WidgetsBindingOb
                           label: Text('Historial'),
                         ),
                         NavigationRailDestination(
-                          icon: Icon(Icons.security_outlined),
-                          selectedIcon: Icon(Icons.security_rounded),
+                          icon: Icon(Icons.shield_outlined),
+                          selectedIcon: Icon(Icons.shield_rounded),
                           label: Text('Seguridad'),
                         ),
                       ],
                     ),
-                    const VerticalDivider(width: 1, color: AppTheme.borderDark),
+                    VerticalDivider(width: 1, thickness: 1, color: context.gpBorder),
                     Expanded(child: IndexedStack(index: _index, children: pages)),
                   ],
                 )
               : IndexedStack(index: _index, children: pages),
           bottomNavigationBar: useRail
               ? null
-              : NavigationBar(
-                  backgroundColor: AppTheme.surfaceDark,
-                  selectedIndex: _index,
-                  onDestinationSelected: (i) => setState(() => _index = i),
-                  destinations: const [
-                    NavigationDestination(
-                      icon: Icon(Icons.storefront_outlined),
-                      selectedIcon: Icon(Icons.storefront_rounded),
-                      label: 'Catálogo',
-                    ),
-                    NavigationDestination(
-                      icon: Icon(Icons.history_outlined),
-                      selectedIcon: Icon(Icons.history_rounded),
-                      label: 'Historial',
-                    ),
-                    NavigationDestination(
-                      icon: Icon(Icons.security_outlined),
-                      selectedIcon: Icon(Icons.security_rounded),
-                      label: 'Seguridad',
-                    ),
-                  ],
+              : Container(
+                  decoration: BoxDecoration(
+                    border: Border(top: BorderSide(color: context.gpBorder)),
+                  ),
+                  child: NavigationBar(
+                    selectedIndex: _index,
+                    onDestinationSelected: (i) => setState(() => _index = i),
+                    destinations: const [
+                      NavigationDestination(
+                        icon: Icon(Icons.storefront_outlined),
+                        selectedIcon: Icon(Icons.storefront_rounded),
+                        label: 'Catálogo',
+                      ),
+                      NavigationDestination(
+                        icon: Icon(Icons.history_outlined),
+                        selectedIcon: Icon(Icons.history_rounded),
+                        label: 'Historial',
+                      ),
+                      NavigationDestination(
+                        icon: Icon(Icons.shield_outlined),
+                        selectedIcon: Icon(Icons.shield_rounded),
+                        label: 'Seguridad',
+                      ),
+                    ],
+                  ),
                 ),
         );
       },

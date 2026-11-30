@@ -133,16 +133,27 @@ class DioClient {
     final isPublicAuthPath = path.endsWith(ApiEndpoints.login) ||
         path.endsWith(ApiEndpoints.validate2fa) ||
         path.endsWith(ApiEndpoints.resendOtp) ||
-        path.endsWith(ApiEndpoints.register);
+        path.endsWith(ApiEndpoints.register) ||
+        path.endsWith(ApiEndpoints.checkEmail);
+
+    // Entering a wrong transactional PIN/password or OTP returns 401 from
+    // payment or PIN-change endpoints, but the JWT session itself is still valid.
+    final isCredentialAuthAction = path.endsWith(ApiEndpoints.payService) ||
+        path.endsWith(ApiEndpoints.changePinSecure) ||
+        path.endsWith(ApiEndpoints.updatePin);
+    final isWrongCredentialMsg = RegExp(
+      r'pin|nip|password|contrase[nñ]a|otp|c[oó]digo',
+      caseSensitive: false,
+    ).hasMatch(message);
 
     switch (status) {
       case 400:
         return ValidationException(message, fieldErrors: fieldErrors);
       case 401:
-        if (!isPublicAuthPath) {
-          return SessionExpiredException(message);
+        if (isPublicAuthPath || (isCredentialAuthAction && isWrongCredentialMsg)) {
+          return UnauthorizedException(message);
         }
-        return UnauthorizedException(message);
+        return SessionExpiredException(message);
       case 403:
         return ForbiddenException(message);
       case 404:

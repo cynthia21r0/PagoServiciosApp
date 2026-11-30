@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../core/config/app_config.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/widgets/app_alerts.dart';
 import '../../../../core/widgets/common_widgets.dart';
 import '../../../accounts/presentation/cubit/account_cubit.dart';
 import '../../domain/entities/catalog_product.dart';
@@ -33,23 +34,38 @@ class _CatalogScreenState extends State<CatalogScreen> {
     super.dispose();
   }
 
+  Future<void> _refreshAll({bool showToast = false}) async {
+    await Future.wait([
+      context.read<AccountCubit>().loadAccounts(force: true),
+      context.read<CatalogCubit>().loadCatalog(forceRefresh: true),
+    ]);
+    if (showToast && mounted) {
+      AppAlerts.toast(
+        context,
+        message: 'Saldo y catálogo actualizados.',
+        kind: AlertKind.success,
+      );
+    }
+  }
+
   void _openProductDetail(CatalogProduct product) {
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: AppTheme.cardDark,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      backgroundColor: context.gpCard,
+      shape: RoundedRectangleBorder(
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
+        side: BorderSide(color: context.gpBorder),
       ),
       builder: (ctx) => Padding(
-        padding: const EdgeInsets.fromLTRB(20, 20, 20, 28),
+        padding: const EdgeInsets.fromLTRB(22, 22, 22, 28),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Row(
               children: [
-                _ProductLogo(product: product, size: 54),
+                _ProductLogo(product: product, size: 58),
                 const SizedBox(width: 14),
                 Expanded(
                   child: Column(
@@ -57,20 +73,35 @@ class _CatalogScreenState extends State<CatalogScreen> {
                     children: [
                       Text(
                         product.nombreProducto,
-                        style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+                        style: TextStyle(
+                          fontSize: 19,
+                          fontWeight: FontWeight.w800,
+                          color: ctx.gpTextPrimary,
+                        ),
                       ),
                       const SizedBox(height: 4),
                       Text(
                         product.category,
-                        style: const TextStyle(color: AppTheme.primaryLight, fontSize: 13),
+                        style: TextStyle(
+                          color: ctx.gpPrimary,
+                          fontWeight: FontWeight.w600,
+                          fontSize: 14,
+                        ),
                       ),
                     ],
                   ),
                 ),
+                IconButton(
+                  onPressed: () => Navigator.of(ctx).pop(),
+                  icon: Icon(Icons.close_rounded, color: ctx.gpTextSecondary),
+                ),
               ],
             ),
             const SizedBox(height: 16),
+            Divider(color: ctx.gpBorder),
+            const SizedBox(height: 8),
             _infoRow(
+              ctx,
               'Precio',
               product.isOpenAmount
                   ? 'Monto abierto (\$1.00 - \$10,000.00)'
@@ -79,23 +110,47 @@ class _CatalogScreenState extends State<CatalogScreen> {
                       : 'No disponible'),
             ),
             _infoRow(
+              ctx,
               'Tipo de operación',
               product.isReferencePayment
                   ? 'Pago de servicio por referencia'
-                  : (product.isOpenAmount ? 'Monto variable' : 'Recarga / Precio fijo'),
+                  : (product.isOpenAmount
+                      ? 'Monto variable'
+                      : 'Recarga / Precio fijo'),
             ),
-            _infoRow('ID Producto / Servicio', '${product.idProducto} / ${product.idServicio}'),
-            _infoRow('Disponibilidad', product.isAvailable ? 'Disponible' : 'No disponible'),
+            _infoRow(
+              ctx,
+              'ID Producto / Servicio',
+              '${product.idProducto} / ${product.idServicio}',
+            ),
+            _infoRow(
+              ctx,
+              'Disponibilidad',
+              product.isAvailable ? 'Disponible' : 'No disponible',
+            ),
             if (product.legend.trim().isNotEmpty) ...[
-              const SizedBox(height: 8),
-              Text(
-                product.legend,
-                style: const TextStyle(color: AppTheme.textSecondary, fontSize: 13),
+              const SizedBox(height: 10),
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: ctx.gpPrimarySoft,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Text(
+                  product.legend,
+                  style: TextStyle(
+                    color: ctx.gpTextSecondary,
+                    fontSize: 13.5,
+                    height: 1.4,
+                  ),
+                ),
               ),
             ],
             const SizedBox(height: 20),
             PrimaryActionButton(
-              label: product.isAvailable ? 'Comprar / Pagar servicio' : 'Producto no disponible',
+              label: product.isAvailable
+                  ? 'Comprar / Pagar servicio'
+                  : 'Producto no disponible',
               icon: Icons.shopping_cart_checkout_rounded,
               onPressed: product.isAvailable
                   ? () {
@@ -110,18 +165,25 @@ class _CatalogScreenState extends State<CatalogScreen> {
     );
   }
 
-  Widget _infoRow(String label, String value) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: 4),
+  Widget _infoRow(BuildContext context, String label, String value) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 5),
         child: Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Text(label, style: const TextStyle(color: AppTheme.textSecondary, fontSize: 13)),
+            Text(
+              label,
+              style: TextStyle(color: context.gpTextSecondary, fontSize: 14),
+            ),
             const SizedBox(width: 12),
             Flexible(
               child: Text(
                 value,
                 textAlign: TextAlign.right,
-                style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5),
+                style: TextStyle(
+                  fontWeight: FontWeight.w700,
+                  fontSize: 14.5,
+                  color: context.gpTextPrimary,
+                ),
               ),
             ),
           ],
@@ -131,12 +193,8 @@ class _CatalogScreenState extends State<CatalogScreen> {
   @override
   Widget build(BuildContext context) {
     return RefreshIndicator(
-      onRefresh: () async {
-        await Future.wait([
-          context.read<AccountCubit>().loadAccounts(force: true),
-          context.read<CatalogCubit>().loadCatalog(forceRefresh: true),
-        ]);
-      },
+      color: context.gpPrimary,
+      onRefresh: () => _refreshAll(showToast: true),
       child: CustomScrollView(
         slivers: [
           SliverToBoxAdapter(
@@ -145,18 +203,26 @@ class _CatalogScreenState extends State<CatalogScreen> {
               child: BlocBuilder<AccountCubit, AccountState>(
                 builder: (context, accState) {
                   final account = accState.selectedAccount;
+                  final gradientColors = context.isDarkMode
+                      ? const [Color(0xFF4C1D95), Color(0xFF2E1065)]
+                      : const [Color(0xFF5B21B6), Color(0xFF4C1D95)];
+
                   return Container(
-                    padding: const EdgeInsets.all(18),
+                    padding: const EdgeInsets.all(20),
                     decoration: BoxDecoration(
-                      gradient: const LinearGradient(
-                        colors: [Color(0xFF0C4A6E), Color(0xFF0F172A)],
+                      gradient: LinearGradient(
+                        colors: gradientColors,
                         begin: Alignment.topLeft,
                         end: Alignment.bottomRight,
                       ),
-                      borderRadius: BorderRadius.circular(18),
-                      border: Border.all(
-                        color: AppTheme.primary.withValues(alpha: 0.4),
-                      ),
+                      borderRadius: BorderRadius.circular(20),
+                      boxShadow: [
+                        BoxShadow(
+                          color: AppTheme.primary.withValues(alpha: 0.22),
+                          blurRadius: 16,
+                          offset: const Offset(0, 6),
+                        ),
+                      ],
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -166,42 +232,75 @@ class _CatalogScreenState extends State<CatalogScreen> {
                           children: [
                             const Text(
                               'Saldo disponible',
-                              style: TextStyle(color: AppTheme.textSecondary, fontSize: 13),
+                              style: TextStyle(
+                                color: Color(0xFFE9D5FF),
+                                fontSize: 14,
+                                fontWeight: FontWeight.w500,
+                              ),
                             ),
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                              decoration: BoxDecoration(
-                                color: (account?.isActive ?? false)
-                                    ? AppTheme.success.withValues(alpha: 0.2)
-                                    : AppTheme.warning.withValues(alpha: 0.2),
-                                borderRadius: BorderRadius.circular(20),
-                              ),
-                              child: Text(
-                                account?.estatus ?? (accState.isLoading ? 'Cargando...' : 'Sin cuenta'),
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w700,
-                                  color: (account?.isActive ?? false)
-                                      ? AppTheme.success
-                                      : AppTheme.warning,
+                            Row(
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 4,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: Colors.white.withValues(alpha: 0.18),
+                                    borderRadius: BorderRadius.circular(20),
+                                  ),
+                                  child: Text(
+                                    account?.estatus ??
+                                        (accState.isLoading
+                                            ? 'Cargando...'
+                                            : 'Sin cuenta'),
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w700,
+                                      color: Colors.white,
+                                    ),
+                                  ),
                                 ),
-                              ),
+                                const SizedBox(width: 6),
+                                InkWell(
+                                  onTap: () => _refreshAll(showToast: true),
+                                  borderRadius: BorderRadius.circular(20),
+                                  child: Container(
+                                    padding: const EdgeInsets.all(6),
+                                    decoration: BoxDecoration(
+                                      color: Colors.white.withValues(alpha: 0.14),
+                                      shape: BoxShape.circle,
+                                    ),
+                                    child: const Icon(
+                                      Icons.refresh_rounded,
+                                      color: Colors.white,
+                                      size: 18,
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
                           ],
                         ),
-                        const SizedBox(height: 6),
+                        const SizedBox(height: 8),
                         Text(
                           account != null ? Formatters.currency(account.saldo) : '—',
                           style: const TextStyle(
-                            fontSize: 28,
+                            fontSize: 32,
                             fontWeight: FontWeight.w800,
                             color: Colors.white,
+                            letterSpacing: -0.5,
                           ),
                         ),
-                        const SizedBox(height: 4),
+                        const SizedBox(height: 6),
                         Text(
-                          account != null ? 'Cuenta: ${account.numeroCuenta}' : 'Cuenta bancaria vinculada',
-                          style: const TextStyle(color: AppTheme.textSecondary, fontSize: 12.5),
+                          account != null
+                              ? 'Cuenta bancaria: ${account.numeroCuenta}'
+                              : 'Cuenta bancaria vinculada',
+                          style: const TextStyle(
+                            color: Color(0xFFE9D5FF),
+                            fontSize: 13.5,
+                          ),
                         ),
                       ],
                     ),
@@ -220,13 +319,14 @@ class _CatalogScreenState extends State<CatalogScreen> {
                     children: [
                       TextField(
                         controller: _searchCtrl,
-                        onChanged: (v) => context.read<CatalogCubit>().updateSearch(v),
+                        onChanged: (v) =>
+                            context.read<CatalogCubit>().updateSearch(v),
                         decoration: InputDecoration(
                           hintText: 'Buscar servicio o producto (ej. Telcel, CFE)...',
-                          prefixIcon: const Icon(Icons.search),
+                          prefixIcon: const Icon(Icons.search_rounded),
                           suffixIcon: state.searchQuery.isNotEmpty
                               ? IconButton(
-                                  icon: const Icon(Icons.clear),
+                                  icon: const Icon(Icons.clear_rounded),
                                   onPressed: () {
                                     _searchCtrl.clear();
                                     context.read<CatalogCubit>().updateSearch('');
@@ -235,10 +335,10 @@ class _CatalogScreenState extends State<CatalogScreen> {
                               : null,
                         ),
                       ),
-                      const SizedBox(height: 10),
+                      const SizedBox(height: 12),
                       if (state.categories.length > 1)
                         SizedBox(
-                          height: 40,
+                          height: 42,
                           child: ListView.separated(
                             scrollDirection: Axis.horizontal,
                             itemCount: state.categories.length,
@@ -249,27 +349,41 @@ class _CatalogScreenState extends State<CatalogScreen> {
                               return ChoiceChip(
                                 label: Text(cat),
                                 selected: selected,
-                                onSelected: (_) =>
-                                    context.read<CatalogCubit>().selectCategory(cat),
+                                showCheckmark: false,
+                                onSelected: (_) => context
+                                    .read<CatalogCubit>()
+                                    .selectCategory(cat),
                               );
                             },
                           ),
                         ),
-                      const SizedBox(height: 6),
+                      const SizedBox(height: 8),
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           Text(
-                            '${state.filteredProducts.length} productos encontrados',
-                            style: const TextStyle(color: AppTheme.textSecondary, fontSize: 12.5),
+                            '${state.filteredProducts.length} productos disponibles',
+                            style: TextStyle(
+                              color: context.gpTextSecondary,
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w500,
+                            ),
                           ),
                           Row(
                             children: [
-                              const Text('Solo disponibles', style: TextStyle(fontSize: 12.5)),
+                              Text(
+                                'Solo disponibles',
+                                style: TextStyle(
+                                  fontSize: 13.5,
+                                  color: context.gpTextPrimary,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
                               Switch(
                                 value: state.onlyAvailable,
-                                onChanged: (v) =>
-                                    context.read<CatalogCubit>().toggleOnlyAvailable(v),
+                                onChanged: (v) => context
+                                    .read<CatalogCubit>()
+                                    .toggleOnlyAvailable(v),
                               ),
                             ],
                           ),
@@ -295,8 +409,9 @@ class _CatalogScreenState extends State<CatalogScreen> {
                     title: 'No se pudo cargar el catálogo',
                     subtitle: state.errorMessage!,
                     actionLabel: 'Reintentar',
-                    onAction: () =>
-                        context.read<CatalogCubit>().loadCatalog(forceRefresh: true),
+                    onAction: () => context
+                        .read<CatalogCubit>()
+                        .loadCatalog(forceRefresh: true),
                   ),
                 );
               }
@@ -305,7 +420,8 @@ class _CatalogScreenState extends State<CatalogScreen> {
                   child: EmptyStateView(
                     icon: Icons.inventory_2_outlined,
                     title: 'Sin coincidencias',
-                    subtitle: 'Ajusta el texto de búsqueda o la categoría seleccionada.',
+                    subtitle:
+                        'Ajusta el texto de búsqueda o la categoría seleccionada.',
                     actionLabel: 'Limpiar filtros',
                     onAction: () {
                       _searchCtrl.clear();
@@ -320,9 +436,9 @@ class _CatalogScreenState extends State<CatalogScreen> {
                 padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
                 sliver: SliverLayoutBuilder(
                   builder: (context, constraints) {
-                    final crossAxisCount = constraints.crossAxisExtent >= 900
+                    final crossAxisCount = constraints.crossAxisExtent >= 940
                         ? 3
-                        : (constraints.crossAxisExtent >= 560 ? 2 : 1);
+                        : (constraints.crossAxisExtent >= 580 ? 2 : 1);
                     if (crossAxisCount == 1) {
                       return SliverList(
                         delegate: SliverChildBuilderDelegate(
@@ -331,7 +447,8 @@ class _CatalogScreenState extends State<CatalogScreen> {
                               return Padding(
                                 padding: const EdgeInsets.only(top: 12),
                                 child: OutlinedButton(
-                                  onPressed: () => context.read<CatalogCubit>().loadNextPage(),
+                                  onPressed: () =>
+                                      context.read<CatalogCubit>().loadNextPage(),
                                   child: Text(
                                     'Cargar más (${state.visibleProducts.length}/${state.filteredProducts.length})',
                                   ),
@@ -342,12 +459,14 @@ class _CatalogScreenState extends State<CatalogScreen> {
                               padding: const EdgeInsets.only(bottom: 10),
                               child: _ProductCard(
                                 product: state.visibleProducts[index],
-                                onTap: () => _openProductDetail(state.visibleProducts[index]),
+                                onTap: () => _openProductDetail(
+                                  state.visibleProducts[index],
+                                ),
                               ),
                             );
                           },
-                          childCount:
-                              state.visibleProducts.length + (state.hasMore ? 1 : 0),
+                          childCount: state.visibleProducts.length +
+                              (state.hasMore ? 1 : 0),
                         ),
                       );
                     }
@@ -356,14 +475,45 @@ class _CatalogScreenState extends State<CatalogScreen> {
                         crossAxisCount: crossAxisCount,
                         mainAxisSpacing: 12,
                         crossAxisSpacing: 12,
-                        childAspectRatio: 2.35,
+                        childAspectRatio: 2.3,
                       ),
                       delegate: SliverChildBuilderDelegate(
                         (ctx, index) => _ProductCard(
                           product: state.visibleProducts[index],
-                          onTap: () => _openProductDetail(state.visibleProducts[index]),
+                          onTap: () => _openProductDetail(
+                            state.visibleProducts[index],
+                          ),
                         ),
                         childCount: state.visibleProducts.length,
+                      ),
+                    );
+                  },
+                ),
+              );
+            },
+          ),
+          BlocBuilder<CatalogCubit, CatalogState>(
+            builder: (context, state) {
+              if (!state.hasMore) return const SliverToBoxAdapter(child: SizedBox.shrink());
+              return SliverToBoxAdapter(
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    if (constraints.maxWidth < 580) {
+                      return const SizedBox.shrink();
+                    }
+                    return Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 28),
+                      child: Center(
+                        child: SizedBox(
+                          width: 280,
+                          child: OutlinedButton(
+                            onPressed: () =>
+                                context.read<CatalogCubit>().loadNextPage(),
+                            child: Text(
+                              'Cargar más (${state.visibleProducts.length}/${state.filteredProducts.length})',
+                            ),
+                          ),
+                        ),
                       ),
                     );
                   },
@@ -390,16 +540,17 @@ class _ProductCard extends StatelessWidget {
         : (product.fixedPrice != null
             ? Formatters.currency(product.fixedPrice!)
             : 'No disponible');
+    final availColor = product.isAvailable ? context.gpSuccess : context.gpDanger;
 
     return Card(
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(18),
         child: Padding(
           padding: const EdgeInsets.all(14),
           child: Row(
             children: [
-              _ProductLogo(product: product, size: 46),
+              _ProductLogo(product: product, size: 50),
               const SizedBox(width: 14),
               Expanded(
                 child: Column(
@@ -410,14 +561,23 @@ class _ProductCard extends StatelessWidget {
                       product.nombreProducto,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
+                      style: TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 15.5,
+                        color: context.gpTextPrimary,
+                      ),
                     ),
-                    const SizedBox(height: 3),
+                    const SizedBox(height: 4),
                     Text(
-                      product.legend.isNotEmpty ? product.legend : product.category,
+                      product.legend.isNotEmpty
+                          ? product.legend
+                          : product.category,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(color: AppTheme.textSecondary, fontSize: 12.5),
+                      style: TextStyle(
+                        color: context.gpTextSecondary,
+                        fontSize: 13.5,
+                      ),
                     ),
                   ],
                 ),
@@ -429,26 +589,28 @@ class _ProductCard extends StatelessWidget {
                 children: [
                   Text(
                     priceText,
-                    style: const TextStyle(
-                      color: AppTheme.primaryLight,
-                      fontWeight: FontWeight.w700,
-                      fontSize: 14,
+                    style: TextStyle(
+                      color: context.gpPrimary,
+                      fontWeight: FontWeight.w800,
+                      fontSize: 15,
                     ),
                   ),
-                  const SizedBox(height: 4),
+                  const SizedBox(height: 5),
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 9,
+                      vertical: 3,
+                    ),
                     decoration: BoxDecoration(
-                      color: (product.isAvailable ? AppTheme.success : AppTheme.danger)
-                          .withValues(alpha: 0.16),
+                      color: availColor.withValues(alpha: 0.14),
                       borderRadius: BorderRadius.circular(8),
                     ),
                     child: Text(
                       product.isAvailable ? 'Disponible' : 'Inactivo',
                       style: TextStyle(
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.w600,
-                        color: product.isAvailable ? AppTheme.success : AppTheme.danger,
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                        color: availColor,
                       ),
                     ),
                   ),
@@ -475,13 +637,19 @@ class _ProductLogo extends StatelessWidget {
       child: Container(
         width: size,
         height: size,
-        color: AppTheme.surfaceDark,
+        padding: const EdgeInsets.all(4),
+        decoration: BoxDecoration(
+          color: context.gpPrimarySoft,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: context.gpBorder),
+        ),
         child: Image.network(
           product.resolveLogoUrl(AppConfig.apiBaseUrl),
           fit: BoxFit.contain,
-          errorBuilder: (_, _, _) => const Icon(
+          errorBuilder: (_, _, _) => Icon(
             Icons.receipt_long_rounded,
-            color: AppTheme.primaryLight,
+            color: context.gpPrimary,
+            size: size * 0.55,
           ),
         ),
       ),

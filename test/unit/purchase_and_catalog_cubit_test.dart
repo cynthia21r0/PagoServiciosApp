@@ -41,7 +41,8 @@ void main() {
 
     tearDown(() => cubit.close());
 
-    test('genera UUID v4 y reutiliza exactamente la misma clave tras un timeout', () async {
+    test('genera UUID v4 y reutiliza exactamente la misma clave tras un timeout',
+        () async {
       final initialKey = cubit.state.idempotencyKey;
       expect(BackendValidators.isValidUuid(initialKey), isTrue);
 
@@ -85,9 +86,11 @@ void main() {
       expect(cubit.state.outcomeType, TransactionOutcomeType.success);
     });
 
-    test('distingue rechazo (422), pendiente (202) y error de comunicacion (503)', () async {
-      when(() => repo.executePurchase(any()))
-          .thenThrow(const ProviderRejectedException('Rechazada', providerCode: '82'));
+    test('distingue rechazo (422), pendiente (202) y error de comunicacion (503)',
+        () async {
+      when(() => repo.executePurchase(any())).thenThrow(
+        const ProviderRejectedException('Rechazada', providerCode: '82'),
+      );
       await cubit.submitPurchase(
         numeroCuenta: '0000000001',
         idProducto: '582',
@@ -152,7 +155,8 @@ void main() {
 
     tearDown(() => cubit.close());
 
-    test('detecta conflicto 409 y permite cerrar sesion anterior con confirmacion', () async {
+    test('detecta conflicto 409 y permite cerrar sesion anterior con confirmacion',
+        () async {
       const challenge = LoginChallenge(
         email: 'ana@correo.com',
         preAuthToken: 'pre-jwt',
@@ -193,7 +197,8 @@ void main() {
   });
 
   group('CatalogCubit y HistoryCubit — filtros y paginacion', () {
-    test('CatalogCubit filtra por categoria, busqueda y pagina resultados', () async {
+    test('CatalogCubit filtra por categoria, busqueda y pagina resultados',
+        () async {
       final repo = MockCatalogRepository();
       final products = List.generate(
         25,
@@ -213,7 +218,8 @@ void main() {
           urlLogo: '/gestopago/logo/133',
         ),
       );
-      when(() => repo.getCatalog(forceRefresh: false)).thenAnswer((_) async => products);
+      when(() => repo.getCatalog(forceRefresh: false))
+          .thenAnswer((_) async => products);
 
       final cubit = CatalogCubit(GetCatalogUseCase(repo));
       await cubit.loadCatalog();
@@ -233,29 +239,39 @@ void main() {
       await cubit.close();
     });
 
-    test('HistoryCubit pagina operaciones exitosas', () async {
+    test('HistoryCubit pagina operaciones exitosas y rechazos con filtros',
+        () async {
       final repo = MockHistoryRepository();
-      when(() => repo.getSuccessfulHistory(numeroCuenta: '0001', page: 0, limit: 20))
-          .thenAnswer((_) async => List.generate(
-                20,
-                (i) => HistoryItem(
-                  folioTransaccion: i + 1,
-                  upc: 'UPC$i',
-                  producto: 'Prod $i',
-                  monto: 50,
-                  estatus: 'EXITOSA',
-                ),
-              ));
-      when(() => repo.getSuccessfulHistory(numeroCuenta: '0001', page: 1, limit: 20))
-          .thenAnswer((_) async => const [
-                HistoryItem(
-                  folioTransaccion: 21,
-                  upc: 'UPC21',
-                  producto: 'Prod 21',
-                  monto: 100,
-                  estatus: 'EXITOSA',
-                ),
-              ]);
+      when(() => repo.getSuccessfulHistory(
+            numeroCuenta: '0001',
+            page: 0,
+            limit: 20,
+            soloExitosas: false,
+          )).thenAnswer((_) async => List.generate(
+            20,
+            (i) => HistoryItem(
+              folioTransaccion: i + 1,
+              upc: 'UPC$i',
+              producto: 'Prod $i',
+              monto: 50,
+              estatus: 'EXITOSA',
+            ),
+          ));
+      when(() => repo.getSuccessfulHistory(
+            numeroCuenta: '0001',
+            page: 1,
+            limit: 20,
+            soloExitosas: false,
+          )).thenAnswer((_) async => const [
+            HistoryItem(
+              folioTransaccion: 21,
+              upc: 'UPC21',
+              producto: 'Prod 21',
+              monto: 100,
+              estatus: 'RECHAZADA',
+              motivoRechazo: 'PIN incorrecto',
+            ),
+          ]);
 
       final cubit = HistoryCubit(GetHistoryUseCase(repo));
       await cubit.loadInitial('0001');
@@ -265,6 +281,20 @@ void main() {
       await cubit.loadMore();
       expect(cubit.state.items.length, 21);
       expect(cubit.state.hasMore, isFalse);
+
+      cubit.recordRejectedAttempt(
+        upc: 'UPC999',
+        producto: 'Telcel 100',
+        monto: 100,
+        motivoRechazo: 'NIP incorrecto',
+      );
+      expect(cubit.state.items.length, 22);
+
+      cubit.setStatusFilter(HistoryStatusFilter.rejected);
+      expect(cubit.state.filteredItems.length, 2);
+
+      cubit.setStatusFilter(HistoryStatusFilter.successful);
+      expect(cubit.state.filteredItems.length, 20);
 
       await cubit.close();
     });

@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'core/network/dio_client.dart';
 import 'core/security/secure_storage_service.dart';
 import 'core/theme/app_theme.dart';
+import 'core/theme/theme_cubit.dart';
 import 'features/accounts/data/account_repository.dart';
 import 'features/accounts/presentation/cubit/account_cubit.dart';
 import 'features/auth/data/datasources/auth_remote_datasource.dart';
@@ -33,6 +34,7 @@ class GestoPagoApp extends StatefulWidget {
     this.catalogCubitOverride,
     this.purchaseCubitOverride,
     this.historyCubitOverride,
+    this.themeCubitOverride,
   });
 
   final AuthCubit? authCubitOverride;
@@ -40,6 +42,7 @@ class GestoPagoApp extends StatefulWidget {
   final CatalogCubit? catalogCubitOverride;
   final PurchaseCubit? purchaseCubitOverride;
   final HistoryCubit? historyCubitOverride;
+  final ThemeCubit? themeCubitOverride;
 
   @override
   State<GestoPagoApp> createState() => _GestoPagoAppState();
@@ -51,8 +54,13 @@ class _GestoPagoAppState extends State<GestoPagoApp> {
   late final CatalogCubit _catalogCubit;
   late final PurchaseCubit _purchaseCubit;
   late final HistoryCubit _historyCubit;
+  late final ThemeCubit _themeCubit;
+  late final CatalogRepositoryImpl _catalogRepo;
   late final GoRouter _router;
   late final _CubitRefreshListenable _refreshListenable;
+  StreamSubscription<AuthState>? _authResetSub;
+  AuthStatus? _lastAuthStatus;
+  String? _lastAuthEmail;
 
   @override
   void initState() {
@@ -65,6 +73,11 @@ class _GestoPagoAppState extends State<GestoPagoApp> {
       tokenStorage: storage,
     );
 
+    _themeCubit = widget.themeCubitOverride ?? ThemeCubit();
+    if (widget.themeCubitOverride == null) {
+      _themeCubit.loadSavedTheme();
+    }
+
     _authCubit = widget.authCubitOverride ??
         AuthCubit(
           loginUseCase: LoginUseCase(authRepo),
@@ -75,28 +88,50 @@ class _GestoPagoAppState extends State<GestoPagoApp> {
           registerUseCase: RegisterUseCase(authRepo),
           requestPinOtpUseCase: RequestPinOtpUseCase(authRepo),
           changePinUseCase: ChangePinUseCase(authRepo),
+          checkEmailAvailableUseCase: CheckEmailAvailableUseCase(authRepo),
         );
 
-    final catalogRepo = CatalogRepositoryImpl(dioClient);
+    _catalogRepo = CatalogRepositoryImpl(dioClient);
     final purchaseRepo = PurchaseRepositoryImpl(dioClient);
     final historyRepo = HistoryRepositoryImpl(dioClient);
     final accountRepo = AccountRepositoryImpl(dioClient);
 
     _accountCubit = widget.accountCubitOverride ?? AccountCubit(accountRepo);
-    _catalogCubit = widget.catalogCubitOverride ?? CatalogCubit(GetCatalogUseCase(catalogRepo));
+    _catalogCubit =
+        widget.catalogCubitOverride ?? CatalogCubit(GetCatalogUseCase(_catalogRepo));
     _purchaseCubit = widget.purchaseCubitOverride ??
         PurchaseCubit(
           executePurchaseUseCase: ExecutePurchaseUseCase(purchaseRepo),
           getTicketUseCase: GetTicketUseCase(purchaseRepo),
         );
-    _historyCubit = widget.historyCubitOverride ?? HistoryCubit(GetHistoryUseCase(historyRepo));
+    _historyCubit =
+        widget.historyCubitOverride ?? HistoryCubit(GetHistoryUseCase(historyRepo));
 
     dioClient.setSessionExpiredCallback((reason) {
-      catalogRepo.clearCache();
-      _accountCubit.reset();
-      _catalogCubit.reset();
-      _historyCubit.reset();
+      _resetUserSessionCaches();
       _authCubit.handleSessionExpired(reason);
+    });
+
+    // Ensure cached account/history/catalog are cleared on logout or user switch.
+    _authResetSub = _authCubit.stream.listen((authState) {
+      final currentEmail = authState.session?.email;
+      final becameUnauthenticated =
+          authState.status == AuthStatus.unauthenticated &&
+          _lastAuthStatus != AuthStatus.unauthenticated;
+      final switchedUser =
+          authState.status == AuthStatus.authenticated &&
+          currentEmail != null &&
+          currentEmail != _lastAuthEmail;
+
+      if (becameUnauthenticated || switchedUser) {
+        _resetUserSessionCaches();
+      }
+      _lastAuthStatus = authState.status;
+      if (authState.status == AuthStatus.authenticated) {
+        _lastAuthEmail = currentEmail;
+      } else if (authState.status == AuthStatus.unauthenticated) {
+        _lastAuthEmail = null;
+      }
     });
 
     _refreshListenable = _CubitRefreshListenable(_authCubit.stream);
@@ -158,10 +193,20 @@ class _GestoPagoAppState extends State<GestoPagoApp> {
     }
   }
 
+  void _resetUserSessionCaches() {
+    _catalogRepo.clearCache();
+    _accountCubit.reset();
+    _catalogCubit.reset();
+    _historyCubit.reset();
+    _purchaseCubit.reset();
+  }
+
   @override
   void dispose() {
+    _authResetSub?.cancel();
     _refreshListenable.dispose();
     _router.dispose();
+    if (widget.themeCubitOverride == null) _themeCubit.close();
     if (widget.authCubitOverride == null) _authCubit.close();
     if (widget.accountCubitOverride == null) _accountCubit.close();
     if (widget.catalogCubitOverride == null) _catalogCubit.close();
@@ -174,17 +219,24 @@ class _GestoPagoAppState extends State<GestoPagoApp> {
   Widget build(BuildContext context) {
     return MultiBlocProvider(
       providers: [
+        BlocProvider.value(value: _themeCubit),
         BlocProvider.value(value: _authCubit),
         BlocProvider.value(value: _accountCubit),
         BlocProvider.value(value: _catalogCubit),
         BlocProvider.value(value: _purchaseCubit),
         BlocProvider.value(value: _historyCubit),
       ],
-      child: MaterialApp.router(
-        title: 'GestoPago Bank',
-        debugShowCheckedModeBanner: false,
-        theme: AppTheme.darkTheme(),
-        routerConfig: _router,
+      child: BlocBuilder<ThemeCubit, ThemeMode>(
+        builder: (context, themeMode) {
+          return MaterialApp.router(
+            title: 'GestoPago Banco Digital',
+            debugShowCheckedModeBanner: false,
+            theme: AppTheme.lightTheme(),
+            darkTheme: AppTheme.darkTheme(),
+            themeMode: themeMode,
+            routerConfig: _router,
+          );
+        },
       ),
     );
   }
