@@ -416,8 +416,10 @@ class BackendValidators {
 
   static String? validateAuthorizationPinOrPassword(String? value) {
     final v = value?.trim() ?? '';
-    if (v.isEmpty) return 'El password o PIN de autorización es obligatorio';
-    if (v.length > 72) return 'El password o PIN excede la longitud permitida';
+    if (v.isEmpty) return 'El NIP transaccional es obligatorio';
+    if (!_pin4Regex.hasMatch(v)) {
+      return 'El NIP transaccional debe tener exactamente 4 dígitos numéricos';
+    }
     return null;
   }
 

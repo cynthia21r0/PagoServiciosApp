@@ -29,6 +29,7 @@ class _PurchaseScreenState extends State<PurchaseScreen> {
   final _pinCtrl = TextEditingController();
   bool _obscurePin = true;
   bool _isOpeningTicket = false;
+  TransactionTicket? _lastRejectedTicket;
 
   @override
   void initState() {
@@ -173,6 +174,79 @@ class _PurchaseScreenState extends State<PurchaseScreen> {
     }
   }
 
+  Future<void> _openRejectedTicket(
+    PurchaseState state,
+    BankAccount? account,
+  ) async {
+    if (_isOpeningTicket) return;
+    _isOpeningTicket = true;
+    try {
+      final historyCubit = context.read<HistoryCubit>();
+      final purchaseCubit = context.read<PurchaseCubit>();
+      final amount = _effectiveAmount;
+      final refValue = _targetCtrl.text.trim();
+
+      if (account != null && state.providerCode != null) {
+        await historyCubit.loadInitial(account.numeroCuenta);
+        final now = DateTime.now();
+        for (final item in historyCubit.state.items) {
+          if (item.localOnly || item.folioTransaccion <= 0 || !item.isRejected) {
+            continue;
+          }
+          final sameProduct = item.producto.trim().toLowerCase() ==
+              widget.product.nombreProducto.trim().toLowerCase();
+          final sameAmount = (item.monto - amount).abs() < 0.01;
+          final withinWindow = item.fecha == null ||
+              now.difference(item.fecha!).inSeconds.abs() <= 120;
+          if (sameProduct && sameAmount && withinWindow) {
+            final official =
+                await purchaseCubit.loadTicket(item.folioTransaccion);
+            if (!mounted) return;
+            if (official != null) {
+              setState(() => _lastRejectedTicket = official);
+              await showTicketModal(context, official);
+              return;
+            }
+            break;
+          }
+        }
+      } else if (account != null) {
+        historyCubit.loadInitial(account.numeroCuenta);
+      }
+
+      final fallback = TransactionTicket(
+        titulo: 'Ticket de Operación Rechazada',
+        folio: 0,
+        upc: '',
+        servicio: widget.product.servicio.isNotEmpty
+            ? widget.product.servicio
+            : 'GestoPago',
+        producto: widget.product.nombreProducto,
+        urlLogo: widget.product.urlLogo.isNotEmpty
+            ? widget.product.urlLogo
+            : widget.product.resolveLogoUrl(AppConfig.apiBaseUrl),
+        referenciaOTelefono:
+            refValue.isNotEmpty ? refValue : widget.product.idProducto,
+        monto: amount,
+        saldoDisponible: account?.saldo,
+        numeroCuenta: account?.numeroCuenta ?? '',
+        fechaOperacion: DateTime.now(),
+        estatus: 'OPERACIÓN RECHAZADA',
+        mensaje: state.message ?? 'No fue posible aplicar la compra.',
+        codigoRespuesta: state.providerCode,
+        leyenda: widget.product.legend.isNotEmpty
+            ? widget.product.legend
+            : 'La operación fue rechazada. No se aplicó ningún cargo a su cuenta.',
+        emisor: 'GestoPago',
+      );
+      if (!mounted) return;
+      setState(() => _lastRejectedTicket = fallback);
+      await showTicketModal(context, fallback);
+    } finally {
+      _isOpeningTicket = false;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final accountState = context.watch<AccountCubit>().state;
@@ -217,14 +291,7 @@ class _PurchaseScreenState extends State<PurchaseScreen> {
                     referencia: _targetCtrl.text.trim(),
                   );
               context.read<AccountCubit>().loadAccounts(force: true);
-              if (account != null) {
-                context.read<HistoryCubit>().loadInitial(account.numeroCuenta);
-              }
-              AppAlerts.error(
-                context,
-                title: 'Compra rechazada',
-                message: state.message ?? 'No fue posible aplicar la compra.',
-              );
+              _openRejectedTicket(state, account);
             } else if (outcome == TransactionOutcomeType.pending) {
               if (account != null) {
                 context.read<HistoryCubit>().loadInitial(account.numeroCuenta);
@@ -334,9 +401,17 @@ class _PurchaseScreenState extends State<PurchaseScreen> {
                             context.read<PurchaseCubit>().verifyRealStatus(),
                         onViewTicket: state.response != null
                             ? () => _openTicket(state.response!.folioTransaccion)
-                            : null,
+                            : (_lastRejectedTicket != null &&
+                                    state.outcomeType ==
+                                        TransactionOutcomeType.rejected
+                                ? () => showTicketModal(
+                                      context,
+                                      _lastRejectedTicket!,
+                                    )
+                                : null),
                         onNewPurchase: () {
                           _pinCtrl.clear();
+                          setState(() => _lastRejectedTicket = null);
                           context.read<PurchaseCubit>().startNewIntent();
                         },
                       ),
@@ -448,12 +523,14 @@ class _PurchaseScreenState extends State<PurchaseScreen> {
                                   controller: _pinCtrl,
                                   enabled: !state.isSubmitting,
                                   obscureText: _obscurePin,
-                                  maxLength: 30,
-                                  inputFormatters: const [
-                                    NoSpacesInputFormatter(),
+                                  keyboardType: TextInputType.number,
+                                  maxLength: 4,
+                                  inputFormatters: [
+                                    FilteringTextInputFormatter.digitsOnly,
                                   ],
                                   decoration: InputDecoration(
-                                    labelText: 'NIP transaccional o contraseña *',
+                                    labelText: 'NIP transaccional (4 dígitos) *',
+                                    hintText: '••••',
                                     counterText: '',
                                     prefixIcon:
                                         const Icon(Icons.lock_outline_rounded),
@@ -649,6 +726,12 @@ class _OutcomeCard extends StatelessWidget {
               child: const Text('Realizar otra compra'),
             ),
           ],
+          if (type == TransactionOutcomeType.rejected && onViewTicket != null)
+            OutlinedButton.icon(
+              onPressed: onViewTicket,
+              icon: const Icon(Icons.receipt_long_rounded, size: 18),
+              label: const Text('Ver ticket de rechazo'),
+            ),
         ],
       ),
     );
