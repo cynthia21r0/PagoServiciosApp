@@ -164,7 +164,7 @@ class PurchaseCubit extends Cubit<PurchaseState> {
       emit(state.copyWith(
         isSubmitting: false,
         outcomeType: TransactionOutcomeType.rejected,
-        message: e.message,
+        message: _sanitizeRejectionMessage(e.message, e.providerCode),
         providerCode: e.providerCode,
       ));
     } on ProviderUnavailableException catch (e) {
@@ -183,7 +183,7 @@ class PurchaseCubit extends Cubit<PurchaseState> {
       emit(state.copyWith(
         isSubmitting: false,
         outcomeType: TransactionOutcomeType.rejected,
-        message: e.message,
+        message: _sanitizeRejectionMessage(e.message, null),
       ));
     } catch (_) {
       emit(state.copyWith(
@@ -207,5 +207,22 @@ class PurchaseCubit extends Cubit<PurchaseState> {
       emit(state.copyWith(isLoadingTicket: false));
       return null;
     }
+  }
+
+  String _sanitizeRejectionMessage(String message, String? providerCode) {
+    final trimmed = message.trim();
+    final lower = trimmed.toLowerCase();
+    if (providerCode == '55' ||
+        lower.contains('validips') ||
+        lower.contains('validationcompleted=false') ||
+        lower.contains('isvalid=false')) {
+      return 'La compra fue rechazada por el proveedor por restricción de origen (IP no autorizada). No se realizó ningún cargo a tu cuenta.';
+    }
+    if (trimmed.startsWith('{') && trimmed.contains('=')) {
+      return 'La compra fue rechazada por el proveedor. No se realizó ningún cargo a tu cuenta.';
+    }
+    return trimmed.isNotEmpty
+        ? trimmed
+        : 'La compra fue rechazada por el proveedor.';
   }
 }
