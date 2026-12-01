@@ -201,41 +201,46 @@ class FieldChecklist extends StatelessWidget {
   const FieldChecklist({
     super.key,
     required this.items,
+    this.visible = true,
   });
 
   final List<ChecklistRequirement> items;
+  final bool visible;
 
   @override
   Widget build(BuildContext context) {
+    if (!visible) return const SizedBox.shrink();
+    ChecklistRequirement? firstPending;
+    for (final item in items) {
+      if (!item.met) {
+        firstPending = item;
+        break;
+      }
+    }
+    if (firstPending == null) return const SizedBox.shrink();
+
+    final color = context.gpDanger;
     return Padding(
       padding: const EdgeInsets.only(top: 6),
-      child: Wrap(
-        spacing: 12,
-        runSpacing: 4,
-        children: items.map((item) {
-          final color = item.met ? context.gpSuccess : context.gpTextSecondary;
-          return Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                item.met
-                    ? Icons.check_circle_rounded
-                    : Icons.radio_button_unchecked_rounded,
-                size: 15,
+      child: Row(
+        children: [
+          Icon(
+            Icons.close_rounded,
+            size: 15,
+            color: color,
+          ),
+          const SizedBox(width: 4),
+          Expanded(
+            child: Text(
+              firstPending.label,
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w500,
                 color: color,
               ),
-              const SizedBox(width: 4),
-              Text(
-                item.label,
-                style: TextStyle(
-                  fontSize: 12.5,
-                  fontWeight: item.met ? FontWeight.w600 : FontWeight.w400,
-                  color: color,
-                ),
-              ),
-            ],
-          );
-        }).toList(),
+            ),
+          ),
+        ],
       ),
     );
   }

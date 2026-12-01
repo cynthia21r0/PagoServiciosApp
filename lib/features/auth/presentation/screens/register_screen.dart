@@ -36,7 +36,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final _rfcCtrl = TextEditingController();
   final _correoCtrl = TextEditingController();
   final _telefonoCtrl = TextEditingController();
-  final _ocupacionCtrl = TextEditingController();
   final _paisCtrl = TextEditingController(text: 'México');
   final _ciudadCtrl = TextEditingController();
   final _localidadCtrl = TextEditingController();
@@ -52,6 +51,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
   DateTime? _birthDate;
   String _sexo = 'MASCULINO';
   String _estadoCivil = 'SOLTERO';
+  String? _ocupacion;
   double? _ingresoMensual;
   String _estado = 'CIUDAD_DE_MEXICO';
   bool _obscurePassword = true;
@@ -94,7 +94,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
       _rfcCtrl,
       _correoCtrl,
       _telefonoCtrl,
-      _ocupacionCtrl,
       _paisCtrl,
       _ciudadCtrl,
       _localidadCtrl,
@@ -322,18 +321,24 @@ class _RegisterScreenState extends State<RegisterScreen> {
       if (BackendValidators.validateBirthDate(_birthDate) != null) {
         missing.add('Fecha de nacimiento (+18 años)');
       }
-      if (BackendValidators.validateCurp(_curpCtrl.text) != null || _curpAvailable == false) {
+      if (BackendValidators.validateCurp(
+                _curpCtrl.text,
+                birthDate: _birthDate,
+                sexo: _sexo,
+              ) !=
+              null ||
+          _curpAvailable == false) {
         missing.add(_curpAvailable == false ? 'CURP ya registrada' : 'CURP (18 caracteres RENAPO)');
       }
-      if (BackendValidators.validateRfc(_rfcCtrl.text) != null || _rfcAvailable == false) {
+      if (BackendValidators.validateRfc(
+                _rfcCtrl.text,
+                birthDate: _birthDate,
+              ) !=
+              null ||
+          _rfcAvailable == false) {
         missing.add(_rfcAvailable == false ? 'RFC ya registrado' : 'RFC (12-13 caracteres SAT)');
       }
-      if (BackendValidators.validateLettersOnlyText(
-            _ocupacionCtrl.text,
-            'Ocupación',
-            max: 30,
-          ) !=
-          null) {
+      if (_ocupacion == null || _ocupacion!.isEmpty) {
         missing.add('Ocupación');
       }
       if (_ingresoMensual == null) {
@@ -449,11 +454,13 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
   Future<void> _pickBirthDate() async {
     final now = DateTime.now();
+    final minDate = DateTime(now.year - 100, now.month, now.day);
+    final maxDate = DateTime(now.year - 18, now.month, now.day);
     final picked = await showDatePicker(
       context: context,
       initialDate: _birthDate ?? DateTime(now.year - 25, now.month, now.day),
-      firstDate: DateTime(1920),
-      lastDate: now,
+      firstDate: minDate,
+      lastDate: maxDate,
     );
     if (picked != null) {
       setState(() => _birthDate = picked);
@@ -471,7 +478,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
     _segundoNombreCtrl.text = BackendValidators.toTitleCase(_segundoNombreCtrl.text);
     _paternoCtrl.text = BackendValidators.toTitleCase(_paternoCtrl.text);
     _maternoCtrl.text = BackendValidators.toTitleCase(_maternoCtrl.text);
-    _ocupacionCtrl.text = BackendValidators.toTitleCase(_ocupacionCtrl.text);
     _paisCtrl.text = BackendValidators.toTitleCase(_paisCtrl.text);
     _ciudadCtrl.text = BackendValidators.toTitleCase(_ciudadCtrl.text);
     _localidadCtrl.text = BackendValidators.toTitleCase(_localidadCtrl.text);
@@ -531,7 +537,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
       telefono: _telefonoCtrl.text.trim(),
       sexo: _sexo,
       estadoCivil: _estadoCivil,
-      ocupacion: _ocupacionCtrl.text,
+      ocupacion: _ocupacion,
       ingresoMensual: _ingresoMensual,
       calle: _calleCtrl.text,
       numeroExterior: _numExtCtrl.text.trim(),
@@ -785,18 +791,37 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                           ? 'Esta CURP ya está registrada'
                                           : null,
                                     ),
-                                    validator: BackendValidators.validateCurp,
+                                    validator: (v) =>
+                                        BackendValidators.validateCurp(
+                                      v,
+                                      birthDate: _birthDate,
+                                      sexo: _sexo,
+                                    ),
                                   ),
                                 ),
                                 FieldChecklist(
+                                  visible: curpUpper.isNotEmpty,
                                   items: [
                                     ChecklistRequirement(
                                       label: '${curpUpper.length}/18 caracteres',
                                       met: curpUpper.length == 18,
                                     ),
                                     ChecklistRequirement(
-                                      label: 'Formato RENAPO',
+                                      label: 'Formato RENAPO (fecha y entidad válidas)',
                                       met: BackendValidators.validateCurp(curpUpper) == null,
+                                    ),
+                                    if (_birthDate != null)
+                                      ChecklistRequirement(
+                                        label: 'Fecha de CURP coincide con fecha de nacimiento',
+                                        met: curpUpper.length >= 10 &&
+                                            curpUpper.substring(4, 10) ==
+                                                BackendValidators.birthDateToYyMmDd(_birthDate),
+                                      ),
+                                    ChecklistRequirement(
+                                      label: 'Sexo en CURP coincide con ${_sexo == 'MASCULINO' ? 'H' : 'M'}',
+                                      met: curpUpper.length >= 11 &&
+                                          curpUpper[10] ==
+                                              (_sexo == 'MASCULINO' ? 'H' : 'M'),
                                     ),
                                     if (_curpAvailable == true)
                                       const ChecklistRequirement(
@@ -854,19 +879,30 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                           ? 'Este RFC ya está registrado'
                                           : null,
                                     ),
-                                    validator: BackendValidators.validateRfc,
+                                    validator: (v) =>
+                                        BackendValidators.validateRfc(
+                                      v,
+                                      birthDate: _birthDate,
+                                    ),
                                   ),
                                 ),
                                 FieldChecklist(
+                                  visible: rfcUpper.isNotEmpty,
                                   items: [
                                     ChecklistRequirement(
                                       label: '${rfcUpper.length}/13 caracteres',
                                       met: rfcUpper.length == 12 || rfcUpper.length == 13,
                                     ),
                                     ChecklistRequirement(
-                                      label: 'Formato SAT',
+                                      label: 'Formato SAT (fecha válida)',
                                       met: BackendValidators.validateRfc(rfcUpper) == null,
                                     ),
+                                    if (_birthDate != null && rfcUpper.length == 13)
+                                      ChecklistRequirement(
+                                        label: 'Fecha de RFC coincide con fecha de nacimiento',
+                                        met: rfcUpper.substring(4, 10) ==
+                                            BackendValidators.birthDateToYyMmDd(_birthDate),
+                                      ),
                                     if (_rfcAvailable == true)
                                       const ChecklistRequirement(
                                         label: 'RFC disponible',
@@ -908,25 +944,29 @@ class _RegisterScreenState extends State<RegisterScreen> {
                           ),
                           const SizedBox(height: 14),
                           _responsiveRow(
-                            TextFormField(
-                              controller: _ocupacionCtrl,
-                              autocorrect: false,
-                              maxLength: 30,
-                              textCapitalization: TextCapitalization.words,
-                              inputFormatters: [
-                                TitleCaseTextInputFormatter(allowNumbers: false),
-                              ],
+                            DropdownButtonFormField<String>(
+                              initialValue: _ocupacion,
+                              isExpanded: true,
                               decoration: const InputDecoration(
                                 labelText: 'Ocupación *',
-                                hintText: 'Ocupación',
-                                counterText: '',
+                                hintText: 'Selecciona tu ocupación',
                               ),
-                              validator: (v) =>
-                                  BackendValidators.validateLettersOnlyText(
-                                v,
-                                'Ocupación',
-                                max: 30,
-                              ),
+                              items: BackendValidators.occupationsCatalog
+                                  .map(
+                                    (oc) => DropdownMenuItem<String>(
+                                      value: oc,
+                                      child: Text(
+                                        oc,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                  )
+                                  .toList(),
+                              validator: (v) => v == null || v.isEmpty
+                                  ? 'Selecciona una ocupación'
+                                  : null,
+                              onChanged: (v) =>
+                                  setState(() => _ocupacion = v),
                             ),
                             DropdownButtonFormField<double>(
                               initialValue: _ingresoMensual,
@@ -997,6 +1037,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                             validator: BackendValidators.validatePostalCode,
                           ),
                           FieldChecklist(
+                            visible: cp.isNotEmpty,
                             items: [
                               ChecklistRequirement(
                                 label: '${cp.length}/5 dígitos numéricos',
@@ -1306,6 +1347,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                             validator: BackendValidators.validatePhone,
                           ),
                           FieldChecklist(
+                            visible: phone.isNotEmpty,
                             items: [
                               ChecklistRequirement(
                                 label: '${phone.length}/10 dígitos',
@@ -1314,6 +1356,11 @@ class _RegisterScreenState extends State<RegisterScreen> {
                               ChecklistRequirement(
                                 label: 'Sin iniciar en 0',
                                 met: phone.isNotEmpty && !phone.startsWith('0'),
+                              ),
+                              ChecklistRequirement(
+                                label: 'Ingresa un teléfono móvil real',
+                                met: phone.length == 10 &&
+                                    !BackendValidators.isRepeatedDigitsPhone(phone),
                               ),
                             ],
                           ),
@@ -1342,6 +1389,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                             validator: BackendValidators.validateRegisterPassword,
                           ),
                           FieldChecklist(
+                            visible: _passwordCtrl.text.isNotEmpty,
                             items: [
                               ChecklistRequirement(
                                 label: '8-12 caracteres',
@@ -1401,6 +1449,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                             ),
                           ),
                           FieldChecklist(
+                            visible: _confirmPasswordCtrl.text.isNotEmpty,
                             items: [
                               ChecklistRequirement(
                                 label: 'Las contraseñas coinciden',

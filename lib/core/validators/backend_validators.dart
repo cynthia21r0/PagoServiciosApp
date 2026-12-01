@@ -37,6 +37,25 @@ class MonthlyIncomeRange {
 class BackendValidators {
   BackendValidators._();
 
+  static const List<String> occupationsCatalog = [
+    'Estudiante',
+    'Empleado',
+    'Profesionista Independiente',
+    'Comerciante',
+    'Empresario',
+    'Servidor Público',
+    'Docente',
+    'Ingeniero',
+    'Médico',
+    'Abogado',
+    'Contador',
+    'Técnico',
+    'Hogar',
+    'Jubilado',
+    'Desempleado',
+    'Otro',
+  ];
+
   static const List<MonthlyIncomeRange> monthlyIncomeRanges = [
     MonthlyIncomeRange(value: 5000.0, label: 'Menos de \$5,000 MXN'),
     MonthlyIncomeRange(value: 7500.0, label: '\$5,000 a \$10,000 MXN'),
@@ -56,6 +75,7 @@ class BackendValidators {
   static final RegExp _passwordStrengthRegex =
       RegExp(r'^(?=.*[0-9])(?=.*[a-z])(?=.*[A-Z])(?=.*[@#$%^&+=!._\-*]).*$');
   static final RegExp _phone10Regex = RegExp(r'^[1-9]\d{9}$');
+  static final RegExp _repeatedDigitsPhoneRegex = RegExp(r'^(\d)\1{9}$');
   static final RegExp _pin4Regex = RegExp(r'^\d{4}$');
   static final RegExp _otp6Regex = RegExp(r'^\d{6}$');
   static final RegExp _cp5Regex = RegExp(r'^\d{5}$');
@@ -64,10 +84,10 @@ class BackendValidators {
   static final RegExp _lettersOnlyRegex =
       RegExp(r"^[A-Za-zÁÉÍÓÚÜÑáéíóúüñ'\-\s]+$");
   static final RegExp _curpRegex = RegExp(
-    r'^[A-Z][AEIOUX][A-Z]{2}\d{2}(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])[HM][A-Z]{2}[B-DF-HJ-NP-TV-Z]{3}[A-Z0-9]\d$',
+    r'^[A-Z][AEIOUX][A-Z]{2}\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])[HM](?:AS|BC|BS|CC|CS|CH|CL|CM|DF|DG|GT|GR|HG|JC|MC|MN|MS|NT|NL|OC|PL|QT|QR|SP|SL|SR|TC|TS|TL|VZ|YN|ZS|NE)[B-DF-HJ-NP-TV-Z]{3}[A-Z0-9]\d$',
   );
   static final RegExp _rfcRegex = RegExp(
-    r'^[A-ZÑ&]{3,4}\d{2}(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])[A-Z0-9]{3}$',
+    r'^[A-ZÑ&]{3,4}\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])[A-Z0-9]{2}[A0-9]$',
   );
   static final RegExp _accountRegex = RegExp(r'^[A-Za-z0-9-]{1,50}$');
   static final RegExp _referenceRegex = RegExp(r'^[A-Za-z0-9]{1,30}$');
@@ -242,6 +262,28 @@ class BackendValidators {
     return null;
   }
 
+  static bool isValidYyMmDd(String yymmdd) {
+    if (!RegExp(r'^\d{6}$').hasMatch(yymmdd)) return false;
+    final yy = int.parse(yymmdd.substring(0, 2));
+    final mm = int.parse(yymmdd.substring(2, 4));
+    final dd = int.parse(yymmdd.substring(4, 6));
+    if (mm < 1 || mm > 12 || dd < 1 || dd > 31) return false;
+    final fullYear = 2000 + yy;
+    final d = DateTime(fullYear, mm, dd);
+    return d.year == fullYear && d.month == mm && d.day == dd;
+  }
+
+  static String? birthDateToYyMmDd(DateTime? date) {
+    if (date == null) return null;
+    final yy = (date.year % 100).toString().padLeft(2, '0');
+    final mm = date.month.toString().padLeft(2, '0');
+    final dd = date.day.toString().padLeft(2, '0');
+    return '$yy$mm$dd';
+  }
+
+  static bool isRepeatedDigitsPhone(String phone) =>
+      _repeatedDigitsPhoneRegex.hasMatch(phone.trim());
+
   static String? validateBirthDate(DateTime? date) {
     if (date == null) return 'La fecha de nacimiento es obligatoria';
     final now = DateTime.now();
@@ -252,28 +294,54 @@ class BackendValidators {
     if (now.month < date.month || (now.month == date.month && now.day < date.day)) {
       age--;
     }
-    if (age < 18) return 'El cliente debe ser mayor de 18 años';
-    return null;
-  }
-
-  static String? validateCurp(String? value) {
-    final v = value?.trim().toUpperCase() ?? '';
-    if (v.isEmpty) return 'La CURP es obligatoria';
-    if (v.length != 18) return 'La CURP debe contener exactamente 18 caracteres';
-    if (!_curpRegex.hasMatch(v)) {
-      return 'Formato de CURP inválido (verifica estructura oficial RENAPO)';
+    if (age < 18) return 'Debes ser mayor de 18 años';
+    if (age > 100) {
+      return 'Ingresa una fecha de nacimiento real (edad máxima 100 años)';
     }
     return null;
   }
 
-  static String? validateRfc(String? value) {
+  static String? validateCurp(
+    String? value, {
+    DateTime? birthDate,
+    String? sexo,
+  }) {
+    final v = value?.trim().toUpperCase() ?? '';
+    if (v.isEmpty) return 'La CURP es obligatoria';
+    if (v.length != 18) return 'La CURP debe contener exactamente 18 caracteres';
+    if (!_curpRegex.hasMatch(v) || !isValidYyMmDd(v.substring(4, 10))) {
+      return 'Formato de CURP inválido (verifica fecha y entidad RENAPO)';
+    }
+    final expectedDate = birthDateToYyMmDd(birthDate);
+    if (expectedDate != null && v.substring(4, 10) != expectedDate) {
+      return 'La fecha de la CURP no coincide con tu fecha de nacimiento';
+    }
+    final sexUpper = sexo?.trim().toUpperCase();
+    final expectedSex = sexUpper == 'MASCULINO'
+        ? 'H'
+        : (sexUpper == 'FEMENINO' ? 'M' : null);
+    if (expectedSex != null && v[10] != expectedSex) {
+      return 'El sexo en la CURP ($expectedSex) no coincide con el seleccionado';
+    }
+    return null;
+  }
+
+  static String? validateRfc(
+    String? value, {
+    DateTime? birthDate,
+  }) {
     final v = value?.trim().toUpperCase() ?? '';
     if (v.isEmpty) return 'El RFC es obligatorio';
     if (v.length < 12 || v.length > 13) {
       return 'El RFC debe contener 12 o 13 caracteres';
     }
-    if (!_rfcRegex.hasMatch(v)) {
-      return 'Formato de RFC inválido (verifica letras, fecha y homoclave)';
+    final datePart = v.length == 13 ? v.substring(4, 10) : v.substring(3, 9);
+    if (!_rfcRegex.hasMatch(v) || !isValidYyMmDd(datePart)) {
+      return 'Formato de RFC inválido (verifica fecha y homoclave SAT)';
+    }
+    final expectedDate = birthDateToYyMmDd(birthDate);
+    if (expectedDate != null && v.length == 13 && datePart != expectedDate) {
+      return 'La fecha del RFC no coincide con tu fecha de nacimiento';
     }
     return null;
   }
@@ -286,6 +354,9 @@ class BackendValidators {
     }
     if (!_phone10Regex.hasMatch(v)) {
       return 'El teléfono no puede iniciar con 0';
+    }
+    if (_repeatedDigitsPhoneRegex.hasMatch(v)) {
+      return 'Ingresa un teléfono móvil real (no dígitos repetidos)';
     }
     return null;
   }
