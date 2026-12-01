@@ -899,7 +899,13 @@ Future<void> showTicketModal(
               if (ticket.numeroAutorizacion != null &&
                   ticket.numeroAutorizacion!.trim().isNotEmpty &&
                   ticket.numeroAutorizacion != 'N/A')
-                _ticketLine(ctx, 'Autorización', ticket.numeroAutorizacion!),
+                _ticketLine(
+                  ctx,
+                  'Autorización',
+                  ticket.numeroAutorizacion!.trim() == '-1'
+                      ? '-1 (Sin autorización)'
+                      : ticket.numeroAutorizacion!.trim(),
+                ),
               if (ticket.idTransaccionProveedor != null &&
                   ticket.idTransaccionProveedor!.trim().isNotEmpty &&
                   ticket.idTransaccionProveedor != 'N/A')

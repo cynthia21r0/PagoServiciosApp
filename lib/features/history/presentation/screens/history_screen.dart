@@ -72,7 +72,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
         folio: item.folioTransaccion > 0 ? item.folioTransaccion : 0,
         upc: item.upc,
         numeroAutorizacion: item.numAutorizacion,
-        idTransaccionProveedor: item.codigoProveedor,
+        codigoRespuesta: item.codigoProveedor,
         servicio: item.producto,
         producto: item.producto,
         referenciaOTelefono: item.referencia ?? '',
@@ -439,14 +439,35 @@ class _HistoryCard extends StatelessWidget {
                     const SizedBox(height: 4),
                     Text(
                       item.folioTransaccion > 0
-                          ? 'Folio #${item.folioTransaccion} · Ref/UPC: ${item.numAutorizacion ?? item.upc}'
-                          : 'UPC: ${item.upc}',
+                          ? 'Folio #${item.folioTransaccion} · Ref/UPC: ${item.referencia ?? item.upc}'
+                          : 'Ref/UPC: ${item.referencia ?? item.upc}',
                       style: TextStyle(
                         fontSize: 12.5,
                         fontFamily: 'monospace',
                         color: context.gpTextSecondary,
                       ),
                     ),
+                    if ((item.codigoProveedor != null &&
+                            item.codigoProveedor!.trim().isNotEmpty) ||
+                        (item.numAutorizacion != null &&
+                            item.numAutorizacion!.trim().isNotEmpty)) ...[
+                      const SizedBox(height: 3),
+                      Text(
+                        [
+                          if (item.codigoProveedor != null &&
+                              item.codigoProveedor!.trim().isNotEmpty)
+                            'Código: ${item.codigoProveedor!.trim()}',
+                          if (item.numAutorizacion != null &&
+                              item.numAutorizacion!.trim().isNotEmpty)
+                            'Autorización: ${item.numAutorizacion!.trim() == '-1' ? '-1 (Sin autorización)' : item.numAutorizacion!.trim()}',
+                        ].join(' · '),
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontFamily: 'monospace',
+                          color: context.gpTextSecondary,
+                        ),
+                      ),
+                    ],
                     if (item.motivoRechazo != null &&
                         item.motivoRechazo!.trim().isNotEmpty) ...[
                       const SizedBox(height: 4),

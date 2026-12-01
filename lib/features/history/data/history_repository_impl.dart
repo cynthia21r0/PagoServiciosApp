@@ -44,13 +44,7 @@ class HistoryItem extends Equatable {
 
   factory HistoryItem.fromJson(Map<String, dynamic> json) {
     final rawAuth = json['numAutorizacion']?.toString().trim();
-    final cleanAuth = (rawAuth != null &&
-            rawAuth.isNotEmpty &&
-            rawAuth != '-1' &&
-            rawAuth != '0' &&
-            rawAuth.toUpperCase() != 'N/A')
-        ? rawAuth
-        : null;
+    final cleanAuth = (rawAuth != null && rawAuth.isNotEmpty) ? rawAuth : null;
     return HistoryItem(
       folioTransaccion: (json['folioTransaccion'] as num?)?.toInt() ?? 0,
       upc: json['upc']?.toString() ?? '',
