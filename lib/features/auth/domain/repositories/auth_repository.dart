@@ -24,6 +24,10 @@ abstract class AuthRepository {
 
   Future<bool> isEmailAvailable(String email);
 
+  Future<bool> isCurpAvailable(String curp);
+
+  Future<bool> isRfcAvailable(String rfc);
+
   Future<RegistrationResult> register(RegisterParams params);
 
   Future<String> requestPinOtp();

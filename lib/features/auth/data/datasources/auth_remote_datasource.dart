@@ -102,6 +102,24 @@ class AuthRemoteDataSource {
     return response.data?['disponible'] == true;
   }
 
+  Future<bool> isCurpAvailable(String curp) async {
+    final response = await _client.get<Map<String, dynamic>>(
+      ApiEndpoints.checkCurp,
+      queryParameters: {'curp': curp.trim().toUpperCase()},
+      options: Options(extra: const {'skipAuth': true}),
+    );
+    return response.data?['disponible'] == true;
+  }
+
+  Future<bool> isRfcAvailable(String rfc) async {
+    final response = await _client.get<Map<String, dynamic>>(
+      ApiEndpoints.checkRfc,
+      queryParameters: {'rfc': rfc.trim().toUpperCase()},
+      options: Options(extra: const {'skipAuth': true}),
+    );
+    return response.data?['disponible'] == true;
+  }
+
   Future<RegistrationResult> register(RegisterParams params) async {
     final response = await _client.post<Map<String, dynamic>>(
       ApiEndpoints.register,

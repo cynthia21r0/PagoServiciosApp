@@ -89,3 +89,19 @@ class CheckEmailAvailableUseCase {
   Future<bool> call(String email) =>
       _repository.isEmailAvailable(email.trim().toLowerCase());
 }
+
+class CheckCurpAvailableUseCase {
+  const CheckCurpAvailableUseCase(this._repository);
+  final AuthRepository _repository;
+
+  Future<bool> call(String curp) =>
+      _repository.isCurpAvailable(curp.trim().toUpperCase());
+}
+
+class CheckRfcAvailableUseCase {
+  const CheckRfcAvailableUseCase(this._repository);
+  final AuthRepository _repository;
+
+  Future<bool> call(String rfc) =>
+      _repository.isRfcAvailable(rfc.trim().toUpperCase());
+}

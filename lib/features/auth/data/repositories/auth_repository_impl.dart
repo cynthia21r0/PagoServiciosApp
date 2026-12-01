@@ -81,6 +81,12 @@ class AuthRepositoryImpl implements AuthRepository {
   Future<bool> isEmailAvailable(String email) => _remote.isEmailAvailable(email);
 
   @override
+  Future<bool> isCurpAvailable(String curp) => _remote.isCurpAvailable(curp);
+
+  @override
+  Future<bool> isRfcAvailable(String rfc) => _remote.isRfcAvailable(rfc);
+
+  @override
   Future<RegistrationResult> register(RegisterParams params) => _remote.register(params);
 
   @override

@@ -71,8 +71,11 @@ class RegisterParams extends Equatable {
     required this.numeroExterior,
     this.numeroInterior,
     required this.colonia,
+    this.localidad,
     required this.municipio,
+    this.ciudad,
     required this.estado,
+    this.pais,
     required this.codigoPostal,
     required this.password,
   });
@@ -94,8 +97,11 @@ class RegisterParams extends Equatable {
   final String numeroExterior;
   final String? numeroInterior;
   final String colonia;
+  final String? localidad;
   final String municipio;
+  final String? ciudad;
   final String estado;
+  final String? pais;
   final int codigoPostal;
   final String password;
 
@@ -120,8 +126,14 @@ class RegisterParams extends Equatable {
         if (numeroInterior != null && numeroInterior!.trim().isNotEmpty)
           'numeroInterior': numeroInterior!.trim(),
         'colonia': colonia.trim(),
+        if (localidad != null && localidad!.trim().isNotEmpty)
+          'localidad': localidad!.trim(),
         'municipio': municipio.trim(),
+        if (ciudad != null && ciudad!.trim().isNotEmpty)
+          'ciudad': ciudad!.trim(),
         'estado': estado,
+        if (pais != null && pais!.trim().isNotEmpty)
+          'pais': pais!.trim(),
         'codigoPostal': codigoPostal,
         'password': password.trim(),
       };

@@ -26,6 +26,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
   late final PostalCodeService _postalService;
 
   final _formKey = GlobalKey<FormState>();
+  final _scrollCtrl = ScrollController();
+  int _currentStep = 1;
   final _nombreCtrl = TextEditingController();
   final _segundoNombreCtrl = TextEditingController();
   final _paternoCtrl = TextEditingController();
@@ -64,7 +66,15 @@ class _RegisterScreenState extends State<RegisterScreen> {
   String? _selectedColoniaOption;
   bool _manualColoniaMode = true;
 
-  // Email availability state
+  // Availability state (CURP, RFC, Email)
+  bool _checkingCurp = false;
+  bool? _curpAvailable;
+  String _lastCheckedCurp = '';
+
+  bool _checkingRfc = false;
+  bool? _rfcAvailable;
+  String _lastCheckedRfc = '';
+
   bool _checkingEmail = false;
   bool? _emailAvailable;
   String _lastCheckedEmail = '';
@@ -108,11 +118,20 @@ class _RegisterScreenState extends State<RegisterScreen> {
     if (currentEmail != _lastCheckedEmail && _emailAvailable != null) {
       _emailAvailable = null;
     }
+    final currentCurp = _curpCtrl.text.trim().toUpperCase();
+    if (currentCurp != _lastCheckedCurp && _curpAvailable != null) {
+      _curpAvailable = null;
+    }
+    final currentRfc = _rfcCtrl.text.trim().toUpperCase();
+    if (currentRfc != _lastCheckedRfc && _rfcAvailable != null) {
+      _rfcAvailable = null;
+    }
     setState(() {});
   }
 
   @override
   void dispose() {
+    _scrollCtrl.dispose();
     for (final c in _allControllers) {
       c.removeListener(_onAnyFieldChanged);
       c.dispose();
@@ -185,102 +204,174 @@ class _RegisterScreenState extends State<RegisterScreen> {
     }
   }
 
-  Future<void> _verifyEmailAvailability() async {
+  Future<bool> _verifyCurpAvailability({bool force = false}) async {
+    final curp = _curpCtrl.text.trim().toUpperCase();
+    if (BackendValidators.validateCurp(curp) != null) return false;
+    if (!force && curp == _lastCheckedCurp && _curpAvailable != null) {
+      return _curpAvailable == true;
+    }
+
+    setState(() {
+      _checkingCurp = true;
+      _lastCheckedCurp = curp;
+    });
+    final available = await context.read<AuthCubit>().checkCurpAvailable(curp);
+    if (!mounted) return false;
+    setState(() {
+      _checkingCurp = false;
+      _curpAvailable = available;
+    });
+    if (available == false) {
+      AppAlerts.warning(
+        context,
+        title: 'CURP ya registrada',
+        message: 'Ya existe una cuenta registrada con esta CURP.',
+      );
+      return false;
+    }
+    return true;
+  }
+
+  Future<bool> _verifyRfcAvailability({bool force = false}) async {
+    final rfc = _rfcCtrl.text.trim().toUpperCase();
+    if (BackendValidators.validateRfc(rfc) != null) return false;
+    if (!force && rfc == _lastCheckedRfc && _rfcAvailable != null) {
+      return _rfcAvailable == true;
+    }
+
+    setState(() {
+      _checkingRfc = true;
+      _lastCheckedRfc = rfc;
+    });
+    final available = await context.read<AuthCubit>().checkRfcAvailable(rfc);
+    if (!mounted) return false;
+    setState(() {
+      _checkingRfc = false;
+      _rfcAvailable = available;
+    });
+    if (available == false) {
+      AppAlerts.warning(
+        context,
+        title: 'RFC ya registrado',
+        message: 'Ya existe una cuenta registrada con este RFC.',
+      );
+      return false;
+    }
+    return true;
+  }
+
+  Future<bool> _verifyEmailAvailability({bool force = false}) async {
     final email = _correoCtrl.text.trim().toLowerCase();
-    if (BackendValidators.validateEmail(email) != null) return;
-    if (email == _lastCheckedEmail && _emailAvailable != null) return;
+    if (BackendValidators.validateEmail(email) != null) return false;
+    if (!force && email == _lastCheckedEmail && _emailAvailable != null) {
+      return _emailAvailable == true;
+    }
 
     setState(() {
       _checkingEmail = true;
       _lastCheckedEmail = email;
     });
     final available = await context.read<AuthCubit>().checkEmailAvailable(email);
-    if (!mounted) return;
+    if (!mounted) return false;
     setState(() {
       _checkingEmail = false;
       _emailAvailable = available;
     });
+    if (available == false) {
+      AppAlerts.warning(
+        context,
+        title: 'Correo no disponible',
+        message: 'El correo electrónico ya está registrado.',
+      );
+      return false;
+    }
+    return true;
   }
 
-  Future<void> _pickBirthDate() async {
-    final now = DateTime.now();
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: _birthDate ?? DateTime(now.year - 25, now.month, now.day),
-      firstDate: DateTime(1920),
-      lastDate: now,
-    );
-    if (picked != null) {
-      setState(() => _birthDate = picked);
+  void _scrollToTop() {
+    if (_scrollCtrl.hasClients) {
+      _scrollCtrl.animateTo(
+        0,
+        duration: const Duration(milliseconds: 260),
+        curve: Curves.easeOut,
+      );
     }
   }
 
-  List<String> _pendingFields() {
+  List<String> _pendingFieldsForStep(int step) {
     final missing = <String>[];
-    if (BackendValidators.validateLettersOnlyText(_nombreCtrl.text, 'Primer nombre', max: 30) != null) {
-      missing.add('Primer nombre');
+    if (step == 1) {
+      if (BackendValidators.validateLettersOnlyText(_nombreCtrl.text, 'Primer nombre', max: 30) != null) {
+        missing.add('Primer nombre');
+      }
+      if (BackendValidators.validateLettersOnlyText(
+            _segundoNombreCtrl.text,
+            'Segundo nombre',
+            required: false,
+            max: 30,
+          ) !=
+          null) {
+        missing.add('Segundo nombre');
+      }
+      if (BackendValidators.validateLettersOnlyText(_paternoCtrl.text, 'Apellido paterno', max: 30) != null) {
+        missing.add('Apellido paterno');
+      }
+      if (BackendValidators.validateLettersOnlyText(_maternoCtrl.text, 'Apellido materno', max: 30) != null) {
+        missing.add('Apellido materno');
+      }
+      if (BackendValidators.validateBirthDate(_birthDate) != null) {
+        missing.add('Fecha de nacimiento (+18 años)');
+      }
+      if (BackendValidators.validateCurp(_curpCtrl.text) != null || _curpAvailable == false) {
+        missing.add(_curpAvailable == false ? 'CURP ya registrada' : 'CURP (18 caracteres RENAPO)');
+      }
+      if (BackendValidators.validateRfc(_rfcCtrl.text) != null || _rfcAvailable == false) {
+        missing.add(_rfcAvailable == false ? 'RFC ya registrado' : 'RFC (12-13 caracteres SAT)');
+      }
+      if (BackendValidators.validateLettersOnlyText(
+            _ocupacionCtrl.text,
+            'Ocupación',
+            max: 30,
+          ) !=
+          null) {
+        missing.add('Ocupación');
+      }
+      if (_ingresoMensual == null) {
+        missing.add('Ingreso mensual');
+      }
+      return missing;
     }
-    if (BackendValidators.validateLettersOnlyText(
-          _segundoNombreCtrl.text,
-          'Segundo nombre',
-          required: false,
-          max: 30,
-        ) !=
-        null) {
-      missing.add('Segundo nombre');
+
+    if (step == 2) {
+      if (BackendValidators.validatePostalCode(_cpCtrl.text) != null) {
+        missing.add('Código postal (5 dígitos)');
+      }
+      if (BackendValidators.validateLettersOnlyText(_paisCtrl.text, 'País', max: 50) != null) {
+        missing.add('País');
+      }
+      if (BackendValidators.validateLettersOnlyText(
+            _municipioCtrl.text,
+            'Municipio / Alcaldía',
+            max: 50,
+          ) !=
+          null) {
+        missing.add('Municipio / Alcaldía');
+      }
+      if (BackendValidators.validateRequiredText(_coloniaCtrl.text, 'Colonia', max: 50) != null) {
+        missing.add('Colonia');
+      }
+      if (BackendValidators.validateRequiredText(_calleCtrl.text, 'Calle', max: 50) != null) {
+        missing.add('Calle');
+      }
+      if (BackendValidators.validateExteriorNumber(_numExtCtrl.text) != null) {
+        missing.add('Núm. exterior (solo dígitos)');
+      }
+      if (BackendValidators.validateInteriorNumber(_numIntCtrl.text) != null) {
+        missing.add('Núm. interior (solo dígitos)');
+      }
+      return missing;
     }
-    if (BackendValidators.validateLettersOnlyText(_paternoCtrl.text, 'Apellido paterno', max: 30) != null) {
-      missing.add('Apellido paterno');
-    }
-    if (BackendValidators.validateLettersOnlyText(_maternoCtrl.text, 'Apellido materno', max: 30) != null) {
-      missing.add('Apellido materno');
-    }
-    if (BackendValidators.validateBirthDate(_birthDate) != null) {
-      missing.add('Fecha de nacimiento (+18 años)');
-    }
-    if (BackendValidators.validateCurp(_curpCtrl.text) != null) {
-      missing.add('CURP (18 caracteres RENAPO)');
-    }
-    if (BackendValidators.validateRfc(_rfcCtrl.text) != null) {
-      missing.add('RFC (12-13 caracteres SAT)');
-    }
-    if (BackendValidators.validateLettersOnlyText(
-          _ocupacionCtrl.text,
-          'Ocupación',
-          max: 30,
-        ) !=
-        null) {
-      missing.add('Ocupación');
-    }
-    if (_ingresoMensual == null) {
-      missing.add('Ingreso mensual');
-    }
-    if (BackendValidators.validatePostalCode(_cpCtrl.text) != null) {
-      missing.add('Código postal (5 dígitos)');
-    }
-    if (BackendValidators.validateLettersOnlyText(_paisCtrl.text, 'País', max: 30) != null) {
-      missing.add('País');
-    }
-    if (BackendValidators.validateLettersOnlyText(
-          _municipioCtrl.text,
-          'Municipio / Alcaldía',
-          max: 40,
-        ) !=
-        null) {
-      missing.add('Municipio / Alcaldía');
-    }
-    if (BackendValidators.validateRequiredText(_coloniaCtrl.text, 'Colonia', max: 40) != null) {
-      missing.add('Colonia');
-    }
-    if (BackendValidators.validateRequiredText(_calleCtrl.text, 'Calle', max: 40) != null) {
-      missing.add('Calle');
-    }
-    if (BackendValidators.validateExteriorNumber(_numExtCtrl.text) != null) {
-      missing.add('Núm. exterior (solo dígitos)');
-    }
-    if (BackendValidators.validateInteriorNumber(_numIntCtrl.text) != null) {
-      missing.add('Núm. interior (solo dígitos)');
-    }
+
     if (BackendValidators.validateEmail(_correoCtrl.text) != null || _emailAvailable == false) {
       missing.add(_emailAvailable == false ? 'Correo ya registrado' : 'Correo electrónico');
     }
@@ -299,6 +390,81 @@ class _RegisterScreenState extends State<RegisterScreen> {
     }
     return missing;
   }
+
+  bool _canNavigateToStep(int target) {
+    if (target <= _currentStep) return true;
+    if (target == 2) {
+      return _pendingFieldsForStep(1).isEmpty &&
+          !_checkingCurp &&
+          !_checkingRfc &&
+          _curpAvailable != false &&
+          _rfcAvailable != false;
+    }
+    return _pendingFieldsForStep(1).isEmpty &&
+        _curpAvailable != false &&
+        _rfcAvailable != false &&
+        _pendingFieldsForStep(2).isEmpty &&
+        !_cpLoading;
+  }
+
+  void _goToStep(int target) {
+    if (target == _currentStep) return;
+    if (target < _currentStep || _canNavigateToStep(target)) {
+      setState(() => _currentStep = target);
+      _scrollToTop();
+    }
+  }
+
+  void _previousStep() {
+    if (_currentStep > 1) {
+      setState(() => _currentStep -= 1);
+      _scrollToTop();
+    }
+  }
+
+  Future<void> _nextStep() async {
+    _formKey.currentState?.validate();
+    if (_currentStep == 1) {
+      final results = await Future.wait([
+        _verifyCurpAvailability(),
+        _verifyRfcAvailability(),
+      ]);
+      if (!mounted) return;
+      final pending1 = _pendingFieldsForStep(1);
+      if (!results[0] || !results[1] || pending1.isNotEmpty) {
+        return;
+      }
+      setState(() => _currentStep = 2);
+      _scrollToTop();
+      return;
+    }
+
+    if (_currentStep == 2) {
+      final pending2 = _pendingFieldsForStep(2);
+      if (pending2.isNotEmpty) return;
+      setState(() => _currentStep = 3);
+      _scrollToTop();
+    }
+  }
+
+  Future<void> _pickBirthDate() async {
+    final now = DateTime.now();
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _birthDate ?? DateTime(now.year - 25, now.month, now.day),
+      firstDate: DateTime(1920),
+      lastDate: now,
+    );
+    if (picked != null) {
+      setState(() => _birthDate = picked);
+    }
+  }
+
+  List<String> _pendingFields() => [
+        ..._pendingFieldsForStep(1),
+        ..._pendingFieldsForStep(2),
+        ..._pendingFieldsForStep(3),
+      ];
 
   void _normalizeAllTextFields() {
     _nombreCtrl.text = BackendValidators.toTitleCase(_nombreCtrl.text);
@@ -325,6 +491,22 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
   Future<void> _submit() async {
     _normalizeAllTextFields();
+    final checks = await Future.wait([
+      _verifyCurpAvailability(),
+      _verifyRfcAvailability(),
+      _verifyEmailAvailability(),
+    ]);
+    if (!mounted) return;
+    if (!checks[0] || !checks[1]) {
+      setState(() => _currentStep = 1);
+      _scrollToTop();
+      return;
+    }
+    if (!checks[2]) {
+      setState(() => _currentStep = 3);
+      return;
+    }
+
     final pending = _pendingFields();
     if (!(_formKey.currentState?.validate() ?? false) || pending.isNotEmpty) {
       await AppAlerts.warning(
@@ -356,8 +538,15 @@ class _RegisterScreenState extends State<RegisterScreen> {
       numeroInterior:
           _numIntCtrl.text.trim().isEmpty ? null : _numIntCtrl.text.trim(),
       colonia: _coloniaCtrl.text,
+      localidad: _localidadCtrl.text.trim().isEmpty
+          ? null
+          : _localidadCtrl.text.trim(),
       municipio: _municipioCtrl.text,
+      ciudad: _ciudadCtrl.text.trim().isEmpty
+          ? null
+          : _ciudadCtrl.text.trim(),
       estado: _estado,
+      pais: _paisCtrl.text.trim().isEmpty ? null : _paisCtrl.text.trim(),
       codigoPostal: int.parse(_cpCtrl.text.trim()),
       password: _passwordCtrl.text,
     );
@@ -368,7 +557,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final pending = _pendingFields();
+    final pendingCurrentStep = _pendingFieldsForStep(_currentStep);
+    final pendingAll = _pendingFields();
     final pwStatus = BackendValidators.evaluatePasswordChecklist(_passwordCtrl.text);
     final curpUpper = _curpCtrl.text.trim().toUpperCase();
     final rfcUpper = _rfcCtrl.text.trim().toUpperCase();
@@ -403,9 +593,19 @@ class _RegisterScreenState extends State<RegisterScreen> {
             }
           },
           builder: (context, state) {
-            final isFormValid = pending.isEmpty && !_checkingEmail;
+            final isFormValid = pendingAll.isEmpty &&
+                !_checkingEmail &&
+                !_checkingCurp &&
+                !_checkingRfc &&
+                _curpAvailable != false &&
+                _rfcAvailable != false &&
+                _emailAvailable != false;
+            final canAdvanceStep = pendingCurrentStep.isEmpty &&
+                !(_currentStep == 1 && (_checkingCurp || _checkingRfc)) &&
+                !(_currentStep == 2 && _cpLoading);
 
             return SingleChildScrollView(
+              controller: _scrollCtrl,
               padding: const EdgeInsets.all(20),
               child: ResponsiveBox(
                 maxWidth: 720,
@@ -415,11 +615,14 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
+                      _buildStepIndicator(context),
+                      const SizedBox(height: 16),
                       if (state.errorMessage != null) ...[
                         FeedbackBanner(message: state.errorMessage!),
                         const SizedBox(height: 16),
                       ],
                       // Section 1: Datos personales
+                      if (_currentStep == 1)
                       _sectionCard(
                         context,
                         step: '1',
@@ -543,17 +746,47 @@ class _RegisterScreenState extends State<RegisterScreen> {
                             Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                TextFormField(
-                                  controller: _curpCtrl,
-                                  textCapitalization: TextCapitalization.characters,
-                                  maxLength: 18,
-                                  inputFormatters: [UpperCaseTextInputFormatter()],
-                                  decoration: const InputDecoration(
-                                    labelText: 'CURP *',
-                                    hintText: '18 caracteres',
-                                    counterText: '',
+                                Focus(
+                                  onFocusChange: (hasFocus) {
+                                    if (!hasFocus) _verifyCurpAvailability();
+                                  },
+                                  child: TextFormField(
+                                    controller: _curpCtrl,
+                                    textCapitalization: TextCapitalization.characters,
+                                    maxLength: 18,
+                                    inputFormatters: [UpperCaseTextInputFormatter()],
+                                    decoration: InputDecoration(
+                                      labelText: 'CURP *',
+                                      hintText: '18 caracteres',
+                                      counterText: '',
+                                      suffixIcon: _checkingCurp
+                                          ? const Padding(
+                                              padding: EdgeInsets.all(14),
+                                              child: SizedBox(
+                                                width: 16,
+                                                height: 16,
+                                                child: CircularProgressIndicator(
+                                                  strokeWidth: 2,
+                                                ),
+                                              ),
+                                            )
+                                          : _curpAvailable == true
+                                              ? Icon(
+                                                  Icons.check_circle_rounded,
+                                                  color: context.gpSuccess,
+                                                )
+                                              : _curpAvailable == false
+                                                  ? Icon(
+                                                      Icons.cancel_rounded,
+                                                      color: context.gpDanger,
+                                                    )
+                                                  : null,
+                                      errorText: _curpAvailable == false
+                                          ? 'Esta CURP ya está registrada'
+                                          : null,
+                                    ),
+                                    validator: BackendValidators.validateCurp,
                                   ),
-                                  validator: BackendValidators.validateCurp,
                                 ),
                                 FieldChecklist(
                                   items: [
@@ -565,6 +798,16 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                       label: 'Formato RENAPO',
                                       met: BackendValidators.validateCurp(curpUpper) == null,
                                     ),
+                                    if (_curpAvailable == true)
+                                      const ChecklistRequirement(
+                                        label: 'CURP disponible',
+                                        met: true,
+                                      ),
+                                    if (_curpAvailable == false)
+                                      const ChecklistRequirement(
+                                        label: 'CURP ya registrada',
+                                        met: false,
+                                      ),
                                   ],
                                 ),
                               ],
@@ -572,17 +815,47 @@ class _RegisterScreenState extends State<RegisterScreen> {
                             Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                TextFormField(
-                                  controller: _rfcCtrl,
-                                  textCapitalization: TextCapitalization.characters,
-                                  maxLength: 13,
-                                  inputFormatters: [UpperCaseTextInputFormatter()],
-                                  decoration: const InputDecoration(
-                                    labelText: 'RFC *',
-                                    hintText: '12 o 13 caracteres',
-                                    counterText: '',
+                                Focus(
+                                  onFocusChange: (hasFocus) {
+                                    if (!hasFocus) _verifyRfcAvailability();
+                                  },
+                                  child: TextFormField(
+                                    controller: _rfcCtrl,
+                                    textCapitalization: TextCapitalization.characters,
+                                    maxLength: 13,
+                                    inputFormatters: [UpperCaseTextInputFormatter()],
+                                    decoration: InputDecoration(
+                                      labelText: 'RFC *',
+                                      hintText: '12 o 13 caracteres',
+                                      counterText: '',
+                                      suffixIcon: _checkingRfc
+                                          ? const Padding(
+                                              padding: EdgeInsets.all(14),
+                                              child: SizedBox(
+                                                width: 16,
+                                                height: 16,
+                                                child: CircularProgressIndicator(
+                                                  strokeWidth: 2,
+                                                ),
+                                              ),
+                                            )
+                                          : _rfcAvailable == true
+                                              ? Icon(
+                                                  Icons.check_circle_rounded,
+                                                  color: context.gpSuccess,
+                                                )
+                                              : _rfcAvailable == false
+                                                  ? Icon(
+                                                      Icons.cancel_rounded,
+                                                      color: context.gpDanger,
+                                                    )
+                                                  : null,
+                                      errorText: _rfcAvailable == false
+                                          ? 'Este RFC ya está registrado'
+                                          : null,
+                                    ),
+                                    validator: BackendValidators.validateRfc,
                                   ),
-                                  validator: BackendValidators.validateRfc,
                                 ),
                                 FieldChecklist(
                                   items: [
@@ -594,6 +867,16 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                       label: 'Formato SAT',
                                       met: BackendValidators.validateRfc(rfcUpper) == null,
                                     ),
+                                    if (_rfcAvailable == true)
+                                      const ChecklistRequirement(
+                                        label: 'RFC disponible',
+                                        met: true,
+                                      ),
+                                    if (_rfcAvailable == false)
+                                      const ChecklistRequirement(
+                                        label: 'RFC ya registrado',
+                                        met: false,
+                                      ),
                                   ],
                                 ),
                               ],
@@ -672,9 +955,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
                           ),
                         ],
                       ),
-                      const SizedBox(height: 18),
-
                       // Section 2: Domicilio con Postalia
+                      if (_currentStep == 2)
                       _sectionCard(
                         context,
                         step: '2',
@@ -682,58 +964,37 @@ class _RegisterScreenState extends State<RegisterScreen> {
                         subtitle:
                             'Ingresa tu código postal de 5 dígitos para cargar estado, municipio, ciudad y colonias.',
                         children: [
-                          Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Expanded(
-                                child: TextFormField(
-                                  controller: _cpCtrl,
-                                  keyboardType: TextInputType.number,
-                                  maxLength: 5,
-                                  inputFormatters: [
-                                    FilteringTextInputFormatter.digitsOnly,
-                                  ],
-                                  onChanged: (val) {
-                                    if (val.length == 5) {
-                                      _lookupPostalCode();
-                                    }
-                                  },
-                                  decoration: const InputDecoration(
-                                    labelText: 'Código postal *',
-                                    hintText: '06600',
-                                    counterText: '',
-                                    prefixIcon: Icon(Icons.location_on_outlined),
-                                  ),
-                                  validator: BackendValidators.validatePostalCode,
-                                ),
-                              ),
-                              const SizedBox(width: 10),
-                              SizedBox(
-                                height: 54,
-                                child: ElevatedButton.icon(
-                                  onPressed: _cpLoading
-                                      ? null
-                                      : () => _lookupPostalCode(force: true),
-                                  style: ElevatedButton.styleFrom(
-                                    minimumSize: const Size(124, 54),
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 14,
-                                    ),
-                                  ),
-                                  icon: _cpLoading
-                                      ? const SizedBox(
-                                          width: 16,
-                                          height: 16,
-                                          child: CircularProgressIndicator(
-                                            strokeWidth: 2,
-                                            color: Colors.white,
-                                          ),
-                                        )
-                                      : const Icon(Icons.search_rounded, size: 19),
-                                  label: const Text('Buscar CP'),
-                                ),
-                              ),
+                          TextFormField(
+                            controller: _cpCtrl,
+                            keyboardType: TextInputType.number,
+                            maxLength: 5,
+                            inputFormatters: [
+                              FilteringTextInputFormatter.digitsOnly,
                             ],
+                            onChanged: (val) {
+                              if (val.length == 5) {
+                                _lookupPostalCode();
+                              }
+                            },
+                            decoration: InputDecoration(
+                              labelText: 'Código postal *',
+                              hintText: '06600',
+                              counterText: '',
+                              prefixIcon: const Icon(Icons.location_on_outlined),
+                              suffixIcon: _cpLoading
+                                  ? const Padding(
+                                      padding: EdgeInsets.all(14),
+                                      child: SizedBox(
+                                        width: 16,
+                                        height: 16,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                        ),
+                                      ),
+                                    )
+                                  : null,
+                            ),
+                            validator: BackendValidators.validatePostalCode,
                           ),
                           FieldChecklist(
                             items: [
@@ -760,7 +1021,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                             TextFormField(
                               controller: _paisCtrl,
                               autocorrect: false,
-                              maxLength: 30,
+                              maxLength: 50,
                               textCapitalization: TextCapitalization.words,
                               inputFormatters: [
                                 TitleCaseTextInputFormatter(allowNumbers: false),
@@ -773,7 +1034,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                   BackendValidators.validateLettersOnlyText(
                                 v,
                                 'País',
-                                max: 30,
+                                max: 50,
                               ),
                             ),
                             DropdownButtonFormField<String>(
@@ -801,7 +1062,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                             TextFormField(
                               controller: _municipioCtrl,
                               autocorrect: false,
-                              maxLength: 40,
+                              maxLength: 50,
                               textCapitalization: TextCapitalization.words,
                               inputFormatters: [
                                 TitleCaseTextInputFormatter(allowNumbers: false),
@@ -814,13 +1075,13 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                   BackendValidators.validateLettersOnlyText(
                                 v,
                                 'Municipio / Alcaldía',
-                                max: 40,
+                                max: 50,
                               ),
                             ),
                             TextFormField(
                               controller: _ciudadCtrl,
                               autocorrect: false,
-                              maxLength: 40,
+                              maxLength: 50,
                               textCapitalization: TextCapitalization.words,
                               inputFormatters: [
                                 TitleCaseTextInputFormatter(allowNumbers: false),
@@ -834,7 +1095,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                 v,
                                 'Ciudad',
                                 required: false,
-                                max: 40,
+                                max: 50,
                               ),
                             ),
                           ),
@@ -878,7 +1139,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                             TextFormField(
                               controller: _coloniaCtrl,
                               autocorrect: false,
-                              maxLength: 40,
+                              maxLength: 50,
                               textCapitalization: TextCapitalization.words,
                               inputFormatters: [
                                 TitleCaseTextInputFormatter(allowNumbers: true),
@@ -891,14 +1152,14 @@ class _RegisterScreenState extends State<RegisterScreen> {
                               validator: (v) => BackendValidators.validateRequiredText(
                                 v,
                                 'La colonia',
-                                max: 40,
+                                max: 50,
                               ),
                             ),
                           const SizedBox(height: 14),
                           TextFormField(
                             controller: _localidadCtrl,
                             autocorrect: false,
-                            maxLength: 40,
+                            maxLength: 50,
                             textCapitalization: TextCapitalization.words,
                             inputFormatters: [
                               TitleCaseTextInputFormatter(allowNumbers: false),
@@ -912,14 +1173,14 @@ class _RegisterScreenState extends State<RegisterScreen> {
                               v,
                               'Localidad',
                               required: false,
-                              max: 40,
+                              max: 50,
                             ),
                           ),
                           const SizedBox(height: 14),
                           TextFormField(
                             controller: _calleCtrl,
                             autocorrect: false,
-                            maxLength: 40,
+                            maxLength: 50,
                             textCapitalization: TextCapitalization.words,
                             inputFormatters: [
                               TitleCaseTextInputFormatter(allowNumbers: true),
@@ -932,7 +1193,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                             validator: (v) => BackendValidators.validateRequiredText(
                               v,
                               'La calle',
-                              max: 40,
+                              max: 50,
                             ),
                           ),
                           const SizedBox(height: 14),
@@ -975,9 +1236,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
                           ),
                         ],
                       ),
-                      const SizedBox(height: 18),
-
                       // Section 3: Contacto y credenciales
+                      if (_currentStep == 3)
                       _sectionCard(
                         context,
                         step: '3',
@@ -1154,8 +1414,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       ),
                       const SizedBox(height: 18),
 
-                      // Pending fields summary
-                      if (pending.isNotEmpty) ...[
+                      // Pending fields summary (current step)
+                      if (pendingCurrentStep.isNotEmpty) ...[
                         Container(
                           padding: const EdgeInsets.all(14),
                           decoration: BoxDecoration(
@@ -1175,7 +1435,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                   ),
                                   const SizedBox(width: 8),
                                   Text(
-                                    'Campos pendientes (${pending.length}):',
+                                    'Paso $_currentStep de 3 · Pendientes (${pendingCurrentStep.length}):',
                                     style: TextStyle(
                                       fontWeight: FontWeight.w700,
                                       fontSize: 14,
@@ -1186,7 +1446,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                               ),
                               const SizedBox(height: 6),
                               Text(
-                                pending.join(' · '),
+                                pendingCurrentStep.join(' · '),
                                 style: TextStyle(
                                   fontSize: 13.5,
                                   color: context.gpTextSecondary,
@@ -1199,12 +1459,44 @@ class _RegisterScreenState extends State<RegisterScreen> {
                         const SizedBox(height: 16),
                       ],
 
-                      PrimaryActionButton(
-                        key: const Key('register_submit_button'),
-                        label: 'Crear cuenta bancaria',
-                        icon: Icons.person_add_alt_1_rounded,
-                        isLoading: state.isBusy,
-                        onPressed: isFormValid ? _submit : null,
+                      Row(
+                        children: [
+                          if (_currentStep > 1) ...[
+                            Expanded(
+                              child: OutlinedButton.icon(
+                                onPressed: state.isBusy ? null : _previousStep,
+                                style: OutlinedButton.styleFrom(
+                                  minimumSize: const Size(0, 52),
+                                ),
+                                icon: const Icon(Icons.arrow_back_rounded, size: 19),
+                                label: const Text('Anterior'),
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                          ],
+                          Expanded(
+                            flex: 2,
+                            child: _currentStep < 3
+                                ? PrimaryActionButton(
+                                    key: const Key('register_next_button'),
+                                    label: _currentStep == 1
+                                        ? 'Siguiente: Domicilio'
+                                        : 'Siguiente: Seguridad',
+                                    icon: Icons.arrow_forward_rounded,
+                                    isLoading: (_currentStep == 1 &&
+                                            (_checkingCurp || _checkingRfc)) ||
+                                        (_currentStep == 2 && _cpLoading),
+                                    onPressed: canAdvanceStep ? _nextStep : null,
+                                  )
+                                : PrimaryActionButton(
+                                    key: const Key('register_submit_button'),
+                                    label: 'Crear cuenta bancaria',
+                                    icon: Icons.person_add_alt_1_rounded,
+                                    isLoading: state.isBusy || _checkingEmail,
+                                    onPressed: isFormValid ? _submit : null,
+                                  ),
+                          ),
+                        ],
                       ),
                       const SizedBox(height: 28),
                     ],
@@ -1215,6 +1507,104 @@ class _RegisterScreenState extends State<RegisterScreen> {
           },
         ),
       ),
+    );
+  }
+
+  Widget _buildStepIndicator(BuildContext context) {
+    const steps = [
+      (step: 1, title: 'Personales'),
+      (step: 2, title: 'Domicilio'),
+      (step: 3, title: 'Seguridad'),
+    ];
+    return Row(
+      children: [
+        for (var i = 0; i < steps.length; i++) ...[
+          if (i > 0) const SizedBox(width: 8),
+          Expanded(
+            child: Builder(
+              builder: (ctx) {
+                final item = steps[i];
+                final isActive = _currentStep == item.step;
+                final isCompleted = _currentStep > item.step &&
+                    _pendingFieldsForStep(item.step).isEmpty;
+                final canTap = item.step < _currentStep ||
+                    _canNavigateToStep(item.step);
+                final bgColor = isActive
+                    ? ctx.gpPrimarySoft
+                    : ctx.gpCard;
+                final borderColor = isActive
+                    ? ctx.gpPrimarySolid
+                    : (isCompleted ? ctx.gpSuccess : ctx.gpBorder);
+                final badgeColor = isActive
+                    ? ctx.gpPrimarySolid
+                    : (isCompleted ? ctx.gpSuccess : ctx.gpBorder);
+
+                return InkWell(
+                  onTap: canTap ? () => _goToStep(item.step) : null,
+                  borderRadius: BorderRadius.circular(12),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 10,
+                    ),
+                    decoration: BoxDecoration(
+                      color: bgColor,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: borderColor,
+                        width: isActive ? 1.6 : 1,
+                      ),
+                    ),
+                    child: Column(
+                      children: [
+                        Container(
+                          width: 26,
+                          height: 26,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: badgeColor,
+                            shape: BoxShape.circle,
+                          ),
+                          child: isCompleted
+                              ? const Icon(
+                                  Icons.check_rounded,
+                                  size: 16,
+                                  color: Colors.white,
+                                )
+                              : Text(
+                                  '${item.step}',
+                                  style: TextStyle(
+                                    color: isActive
+                                        ? Colors.white
+                                        : ctx.gpTextPrimary,
+                                    fontWeight: FontWeight.w800,
+                                    fontSize: 13,
+                                  ),
+                                ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          item.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight:
+                                isActive ? FontWeight.w800 : FontWeight.w600,
+                            color: isActive
+                                ? ctx.gpPrimary
+                                : ctx.gpTextSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+        ],
+      ],
     );
   }
 

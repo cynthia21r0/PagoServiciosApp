@@ -92,6 +92,8 @@ class _GestoPagoAppState extends State<GestoPagoApp>
           requestPinOtpUseCase: RequestPinOtpUseCase(authRepo),
           changePinUseCase: ChangePinUseCase(authRepo),
           checkEmailAvailableUseCase: CheckEmailAvailableUseCase(authRepo),
+          checkCurpAvailableUseCase: CheckCurpAvailableUseCase(authRepo),
+          checkRfcAvailableUseCase: CheckRfcAvailableUseCase(authRepo),
         );
 
     _catalogRepo = CatalogRepositoryImpl(dioClient);

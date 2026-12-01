@@ -89,6 +89,8 @@ class AuthCubit extends Cubit<AuthState> {
     required RequestPinOtpUseCase requestPinOtpUseCase,
     required ChangePinUseCase changePinUseCase,
     CheckEmailAvailableUseCase? checkEmailAvailableUseCase,
+    CheckCurpAvailableUseCase? checkCurpAvailableUseCase,
+    CheckRfcAvailableUseCase? checkRfcAvailableUseCase,
     Duration sessionPollInterval = const Duration(seconds: 4),
   })  : _loginUseCase = loginUseCase,
         _validate2faUseCase = validate2faUseCase,
@@ -99,6 +101,8 @@ class AuthCubit extends Cubit<AuthState> {
         _requestPinOtpUseCase = requestPinOtpUseCase,
         _changePinUseCase = changePinUseCase,
         _checkEmailAvailableUseCase = checkEmailAvailableUseCase,
+        _checkCurpAvailableUseCase = checkCurpAvailableUseCase,
+        _checkRfcAvailableUseCase = checkRfcAvailableUseCase,
         _sessionPollInterval = sessionPollInterval,
         super(const AuthState());
 
@@ -111,6 +115,8 @@ class AuthCubit extends Cubit<AuthState> {
   final RequestPinOtpUseCase _requestPinOtpUseCase;
   final ChangePinUseCase _changePinUseCase;
   final CheckEmailAvailableUseCase? _checkEmailAvailableUseCase;
+  final CheckCurpAvailableUseCase? _checkCurpAvailableUseCase;
+  final CheckRfcAvailableUseCase? _checkRfcAvailableUseCase;
   final Duration _sessionPollInterval;
 
   Timer? _sessionMonitorTimer;
@@ -390,6 +396,26 @@ class AuthCubit extends Cubit<AuthState> {
     if (useCase == null) return null;
     try {
       return await useCase(email.trim());
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<bool?> checkCurpAvailable(String curp) async {
+    final useCase = _checkCurpAvailableUseCase;
+    if (useCase == null) return null;
+    try {
+      return await useCase(curp.trim().toUpperCase());
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<bool?> checkRfcAvailable(String rfc) async {
+    final useCase = _checkRfcAvailableUseCase;
+    if (useCase == null) return null;
+    try {
+      return await useCase(rfc.trim().toUpperCase());
     } catch (_) {
       return null;
     }

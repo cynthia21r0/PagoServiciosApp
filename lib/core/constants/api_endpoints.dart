@@ -8,6 +8,8 @@ class ApiEndpoints {
   static const String logout = '/auth/logout';
   static const String register = '/auth/registro';
   static const String checkEmail = '/auth/verificar-correo';
+  static const String checkCurp = '/auth/verificar-curp';
+  static const String checkRfc = '/auth/verificar-rfc';
   static const String requestPinOtp = '/auth/pin/solicitar-otp';
   static const String changePinSecure = '/auth/pin/cambiar-con-seguridad';
   static const String updatePin = '/auth/pin';
