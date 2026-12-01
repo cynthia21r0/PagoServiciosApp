@@ -146,7 +146,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
       _profile = p;
       _estadoCivil = p.estadoCivil.isNotEmpty ? p.estadoCivil : 'SOLTERO';
       _ocupacion = p.ocupacion.isNotEmpty ? p.ocupacion : 'Empleado';
-      _ingresoMensual = p.ingresoMensual > 0 ? p.ingresoMensual : 15000.0;
+      final matchedRange = BackendValidators.monthlyIncomeRanges
+          .where((r) => (r.value - p.ingresoMensual).abs() < 0.01)
+          .toList();
+      _ingresoMensual = matchedRange.isNotEmpty
+          ? matchedRange.first.value
+          : (p.ingresoMensual > 0 ? p.ingresoMensual : 15000.0);
       _estado = p.estado.isNotEmpty ? p.estado : 'CIUDAD_DE_MEXICO';
       _colonias = const [];
       _manualColonia = true;
@@ -170,7 +175,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final list = List<MonthlyIncomeRange>.from(
       BackendValidators.monthlyIncomeRanges,
     );
-    if (_ingresoMensual > 0 && !list.any((r) => r.value == _ingresoMensual)) {
+    if (_ingresoMensual > 0 &&
+        !list.any((r) => (r.value - _ingresoMensual).abs() < 0.01)) {
       list.insert(
         0,
         MonthlyIncomeRange(

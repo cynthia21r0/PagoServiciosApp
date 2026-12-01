@@ -42,24 +42,34 @@ class HistoryItem extends Equatable {
   bool get isPending =>
       normalizedStatus == 'PENDIENTE' || normalizedStatus == 'EN_PROCESO';
 
-  factory HistoryItem.fromJson(Map<String, dynamic> json) => HistoryItem(
-        folioTransaccion: (json['folioTransaccion'] as num?)?.toInt() ?? 0,
-        upc: json['upc']?.toString() ?? '',
-        producto: json['producto']?.toString() ?? '',
-        monto: (json['monto'] as num?)?.toDouble() ?? 0.0,
-        estatus: json['estatus']?.toString() ?? 'PENDIENTE',
-        numAutorizacion: json['numAutorizacion']?.toString(),
-        fecha: json['fecha'] != null
-            ? DateTime.tryParse(json['fecha'].toString())
-            : null,
-        motivoRechazo: (json['motivoRechazo'] ??
-                json['mensajeError'] ??
-                json['mensaje'] ??
-                json['detalle'])
-            ?.toString(),
-        codigoProveedor: json['codigoProveedor']?.toString(),
-        referencia: (json['referencia'] ?? json['telefono'])?.toString(),
-      );
+  factory HistoryItem.fromJson(Map<String, dynamic> json) {
+    final rawAuth = json['numAutorizacion']?.toString().trim();
+    final cleanAuth = (rawAuth != null &&
+            rawAuth.isNotEmpty &&
+            rawAuth != '-1' &&
+            rawAuth != '0' &&
+            rawAuth.toUpperCase() != 'N/A')
+        ? rawAuth
+        : null;
+    return HistoryItem(
+      folioTransaccion: (json['folioTransaccion'] as num?)?.toInt() ?? 0,
+      upc: json['upc']?.toString() ?? '',
+      producto: json['producto']?.toString() ?? '',
+      monto: (json['monto'] as num?)?.toDouble() ?? 0.0,
+      estatus: json['estatus']?.toString() ?? 'PENDIENTE',
+      numAutorizacion: cleanAuth,
+      fecha: json['fecha'] != null
+          ? DateTime.tryParse(json['fecha'].toString())
+          : null,
+      motivoRechazo: (json['motivoRechazo'] ??
+              json['mensajeError'] ??
+              json['mensaje'] ??
+              json['detalle'])
+          ?.toString(),
+      codigoProveedor: json['codigoProveedor']?.toString(),
+      referencia: (json['referencia'] ?? json['telefono'])?.toString(),
+    );
+  }
 
   @override
   List<Object?> get props => [

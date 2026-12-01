@@ -202,19 +202,50 @@ class HistoryCubit extends Cubit<HistoryState> {
   }
 
   List<HistoryItem> _mergeWithLocalRejected(List<HistoryItem> backendItems) {
-    final uniqueLocals = _localRejectedAttempts.where((local) {
-      return !backendItems.any((remote) {
+    const fiveMinutesSeconds = 5 * 60;
+    const sixHoursSeconds = 6 * 60 * 60;
+
+    final enrichedBackend = List<HistoryItem>.from(backendItems);
+    final uniqueLocals = <HistoryItem>[];
+
+    for (final local in _localRejectedAttempts) {
+      final matchedIdx = enrichedBackend.indexWhere((remote) {
         if (!remote.isRejected) return false;
-        if (remote.upc != local.upc) return false;
-        if ((remote.monto - local.monto).abs() > 0.01) return false;
+        final sameProduct = remote.producto.trim().toLowerCase() ==
+            local.producto.trim().toLowerCase();
+        final sameAmount = (remote.monto - local.monto).abs() <= 0.01;
+        if (!sameProduct || !sameAmount) return false;
         if (remote.fecha != null && local.fecha != null) {
-          return remote.fecha!.difference(local.fecha!).inSeconds.abs() <= 120;
+          final diffSec = remote.fecha!.difference(local.fecha!).inSeconds.abs();
+          return diffSec <= fiveMinutesSeconds ||
+              (diffSec - sixHoursSeconds).abs() <= fiveMinutesSeconds;
         }
         return true;
       });
-    }).toList();
 
-    final combined = [...uniqueLocals, ...backendItems];
+      if (matchedIdx >= 0) {
+        final remote = enrichedBackend[matchedIdx];
+        if ((remote.motivoRechazo == null || remote.motivoRechazo!.isEmpty) &&
+            local.motivoRechazo != null) {
+          enrichedBackend[matchedIdx] = HistoryItem(
+            folioTransaccion: remote.folioTransaccion,
+            upc: remote.upc,
+            producto: remote.producto,
+            monto: remote.monto,
+            estatus: remote.estatus,
+            numAutorizacion: remote.numAutorizacion,
+            fecha: remote.fecha,
+            motivoRechazo: local.motivoRechazo,
+            codigoProveedor: remote.codigoProveedor ?? local.codigoProveedor,
+            referencia: remote.referencia ?? local.referencia,
+          );
+        }
+      } else {
+        uniqueLocals.add(local);
+      }
+    }
+
+    final combined = [...uniqueLocals, ...enrichedBackend];
     combined.sort((a, b) {
       final da = a.fecha ?? DateTime.fromMillisecondsSinceEpoch(0);
       final db = b.fecha ?? DateTime.fromMillisecondsSinceEpoch(0);
