@@ -4,6 +4,7 @@ import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/app_alerts.dart';
 import '../../../../core/widgets/common_widgets.dart';
 import '../../../auth/presentation/cubit/auth_cubit.dart';
+import '../../../auth/presentation/screens/profile_screen.dart';
 import '../../../auth/presentation/screens/security_pin_screen.dart';
 import '../../../catalog/presentation/screens/catalog_screen.dart';
 import '../../../history/presentation/screens/history_screen.dart';
@@ -37,6 +38,7 @@ class _HomeShellScreenState extends State<HomeShellScreen> {
     const pages = [
       CatalogScreen(),
       HistoryScreen(),
+      ProfileScreen(),
       SecurityPinScreen(),
     ];
 
@@ -124,6 +126,11 @@ class _HomeShellScreenState extends State<HomeShellScreen> {
                           label: Text('Historial'),
                         ),
                         NavigationRailDestination(
+                          icon: Icon(Icons.person_outline_rounded),
+                          selectedIcon: Icon(Icons.person_rounded),
+                          label: Text('Perfil'),
+                        ),
+                        NavigationRailDestination(
                           icon: Icon(Icons.shield_outlined),
                           selectedIcon: Icon(Icons.shield_rounded),
                           label: Text('Seguridad'),
@@ -154,6 +161,11 @@ class _HomeShellScreenState extends State<HomeShellScreen> {
                         icon: Icon(Icons.history_outlined),
                         selectedIcon: Icon(Icons.history_rounded),
                         label: 'Historial',
+                      ),
+                      NavigationDestination(
+                        icon: Icon(Icons.person_outline_rounded),
+                        selectedIcon: Icon(Icons.person_rounded),
+                        label: 'Perfil',
                       ),
                       NavigationDestination(
                         icon: Icon(Icons.shield_outlined),

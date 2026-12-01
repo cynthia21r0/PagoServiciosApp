@@ -88,6 +88,11 @@ class AuthCubit extends Cubit<AuthState> {
     required RegisterUseCase registerUseCase,
     required RequestPinOtpUseCase requestPinOtpUseCase,
     required ChangePinUseCase changePinUseCase,
+    RevealPinUseCase? revealPinUseCase,
+    RequestPasswordResetUseCase? requestPasswordResetUseCase,
+    ResetPasswordUseCase? resetPasswordUseCase,
+    GetProfileUseCase? getProfileUseCase,
+    UpdateProfileUseCase? updateProfileUseCase,
     CheckEmailAvailableUseCase? checkEmailAvailableUseCase,
     CheckCurpAvailableUseCase? checkCurpAvailableUseCase,
     CheckRfcAvailableUseCase? checkRfcAvailableUseCase,
@@ -100,6 +105,11 @@ class AuthCubit extends Cubit<AuthState> {
         _registerUseCase = registerUseCase,
         _requestPinOtpUseCase = requestPinOtpUseCase,
         _changePinUseCase = changePinUseCase,
+        _revealPinUseCase = revealPinUseCase,
+        _requestPasswordResetUseCase = requestPasswordResetUseCase,
+        _resetPasswordUseCase = resetPasswordUseCase,
+        _getProfileUseCase = getProfileUseCase,
+        _updateProfileUseCase = updateProfileUseCase,
         _checkEmailAvailableUseCase = checkEmailAvailableUseCase,
         _checkCurpAvailableUseCase = checkCurpAvailableUseCase,
         _checkRfcAvailableUseCase = checkRfcAvailableUseCase,
@@ -114,6 +124,11 @@ class AuthCubit extends Cubit<AuthState> {
   final RegisterUseCase _registerUseCase;
   final RequestPinOtpUseCase _requestPinOtpUseCase;
   final ChangePinUseCase _changePinUseCase;
+  final RevealPinUseCase? _revealPinUseCase;
+  final RequestPasswordResetUseCase? _requestPasswordResetUseCase;
+  final ResetPasswordUseCase? _resetPasswordUseCase;
+  final GetProfileUseCase? _getProfileUseCase;
+  final UpdateProfileUseCase? _updateProfileUseCase;
   final CheckEmailAvailableUseCase? _checkEmailAvailableUseCase;
   final CheckCurpAvailableUseCase? _checkCurpAvailableUseCase;
   final CheckRfcAvailableUseCase? _checkRfcAvailableUseCase;
@@ -409,6 +424,58 @@ class AuthCubit extends Cubit<AuthState> {
     } catch (_) {
       return null;
     }
+  }
+
+  Future<String> revealPin(String password) async {
+    final useCase = _revealPinUseCase;
+    if (useCase == null) {
+      throw const UnexpectedServerException('Consulta de NIP no disponible en este momento.');
+    }
+    return useCase(password: password);
+  }
+
+  Future<({String message, String? maskedEmail})> requestPasswordReset(
+    String email,
+  ) async {
+    final useCase = _requestPasswordResetUseCase;
+    if (useCase == null) {
+      throw const UnexpectedServerException(
+        'Recuperación de contraseña no disponible en este momento.',
+      );
+    }
+    return useCase(email: email);
+  }
+
+  Future<String> resetPassword({
+    required String email,
+    required String otp,
+    required String newPassword,
+  }) async {
+    final useCase = _resetPasswordUseCase;
+    if (useCase == null) {
+      throw const UnexpectedServerException(
+        'Restablecimiento de contraseña no disponible en este momento.',
+      );
+    }
+    return useCase(email: email, otp: otp, newPassword: newPassword);
+  }
+
+  Future<UserProfile> getProfile() async {
+    final useCase = _getProfileUseCase;
+    if (useCase == null) {
+      throw const UnexpectedServerException('Perfil no disponible en este momento.');
+    }
+    return useCase();
+  }
+
+  Future<UserProfile> updateProfile(UpdateProfileParams params) async {
+    final useCase = _updateProfileUseCase;
+    if (useCase == null) {
+      throw const UnexpectedServerException(
+        'Actualización de perfil no disponible en este momento.',
+      );
+    }
+    return useCase(params);
   }
 
   Future<bool?> checkRfcAvailable(String rfc) async {

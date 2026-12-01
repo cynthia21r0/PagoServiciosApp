@@ -230,7 +230,7 @@ void main() {
       expect(cubit.state.visibleProducts.length, 25);
       expect(cubit.state.hasMore, isFalse);
 
-      cubit.selectCategory('CFE');
+      cubit.selectService('CFE');
       expect(cubit.state.filteredProducts.length, 10);
 
       cubit.updateSearch('Luz 24');

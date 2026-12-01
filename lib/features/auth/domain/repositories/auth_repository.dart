@@ -37,4 +37,20 @@ abstract class AuthRepository {
     required String otp,
     required String newPin,
   });
+
+  Future<String> revealPin({required String password});
+
+  Future<({String message, String? maskedEmail})> requestPasswordReset({
+    required String email,
+  });
+
+  Future<String> resetPassword({
+    required String email,
+    required String otp,
+    required String newPassword,
+  });
+
+  Future<UserProfile> getProfile();
+
+  Future<UserProfile> updateProfile(UpdateProfileParams params);
 }

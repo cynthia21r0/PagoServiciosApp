@@ -127,11 +127,17 @@ class AuthRemoteDataSource {
       options: Options(extra: const {'skipAuth': true}),
     );
     final body = response.data ?? const {};
+    final telClean = params.telefono.trim();
+    final fallbackPin =
+        telClean.length >= 4 ? telClean.substring(telClean.length - 4) : '1234';
+    final serverPin = body['nipInicial']?.toString().trim();
     return RegistrationResult(
       message: body['mensaje']?.toString() ?? 'Registro exitoso',
       accountNumber: body['numeroCuenta']?.toString() ?? '',
       initialBalance: (body['saldoInicial'] as num?)?.toDouble() ?? 0.0,
       email: body['correo']?.toString() ?? params.correo,
+      initialPin:
+          (serverPin != null && serverPin.isNotEmpty) ? serverPin : fallbackPin,
     );
   }
 
@@ -154,5 +160,64 @@ class AuthRemoteDataSource {
       },
     );
     return response.data?['mensaje']?.toString() ?? 'NIP actualizado exitosamente.';
+  }
+
+  Future<String> revealPin({required String password}) async {
+    final response = await _client.post<Map<String, dynamic>>(
+      ApiEndpoints.viewPin,
+      data: {'password': password.trim()},
+    );
+    final nip = response.data?['nip']?.toString().trim() ?? '';
+    if (nip.isEmpty) {
+      throw const UnexpectedServerException('El servidor no devolvió un NIP válido.');
+    }
+    return nip;
+  }
+
+  Future<({String message, String? maskedEmail})> requestPasswordReset({
+    required String email,
+  }) async {
+    final response = await _client.post<Map<String, dynamic>>(
+      ApiEndpoints.requestPasswordReset,
+      data: {'correo': email.trim().toLowerCase()},
+      options: Options(extra: const {'skipAuth': true}),
+    );
+    final body = response.data ?? const {};
+    return (
+      message: body['mensaje']?.toString() ??
+          'Código de recuperación enviado a tu correo.',
+      maskedEmail: body['correoEnmascarado']?.toString(),
+    );
+  }
+
+  Future<String> resetPassword({
+    required String email,
+    required String otp,
+    required String newPassword,
+  }) async {
+    final response = await _client.post<Map<String, dynamic>>(
+      ApiEndpoints.resetPassword,
+      data: {
+        'correo': email.trim().toLowerCase(),
+        'otp': otp.trim(),
+        'nuevaPassword': newPassword,
+      },
+      options: Options(extra: const {'skipAuth': true}),
+    );
+    return response.data?['mensaje']?.toString() ??
+        'Contraseña restablecida exitosamente. Ya puedes iniciar sesión.';
+  }
+
+  Future<UserProfile> getProfile() async {
+    final response = await _client.get<Map<String, dynamic>>(ApiEndpoints.profile);
+    return UserProfile.fromJson(response.data ?? const {});
+  }
+
+  Future<UserProfile> updateProfile(UpdateProfileParams params) async {
+    final response = await _client.put<Map<String, dynamic>>(
+      ApiEndpoints.profile,
+      data: params.toJson(),
+    );
+    return UserProfile.fromJson(response.data ?? const {});
   }
 }

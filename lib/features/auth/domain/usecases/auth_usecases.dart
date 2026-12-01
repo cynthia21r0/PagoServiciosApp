@@ -105,3 +105,50 @@ class CheckRfcAvailableUseCase {
   Future<bool> call(String rfc) =>
       _repository.isRfcAvailable(rfc.trim().toUpperCase());
 }
+
+class RevealPinUseCase {
+  const RevealPinUseCase(this._repository);
+  final AuthRepository _repository;
+
+  Future<String> call({required String password}) =>
+      _repository.revealPin(password: password);
+}
+
+class RequestPasswordResetUseCase {
+  const RequestPasswordResetUseCase(this._repository);
+  final AuthRepository _repository;
+
+  Future<({String message, String? maskedEmail})> call({required String email}) =>
+      _repository.requestPasswordReset(email: email.trim().toLowerCase());
+}
+
+class ResetPasswordUseCase {
+  const ResetPasswordUseCase(this._repository);
+  final AuthRepository _repository;
+
+  Future<String> call({
+    required String email,
+    required String otp,
+    required String newPassword,
+  }) =>
+      _repository.resetPassword(
+        email: email.trim().toLowerCase(),
+        otp: otp.trim(),
+        newPassword: newPassword,
+      );
+}
+
+class GetProfileUseCase {
+  const GetProfileUseCase(this._repository);
+  final AuthRepository _repository;
+
+  Future<UserProfile> call() => _repository.getProfile();
+}
+
+class UpdateProfileUseCase {
+  const UpdateProfileUseCase(this._repository);
+  final AuthRepository _repository;
+
+  Future<UserProfile> call(UpdateProfileParams params) =>
+      _repository.updateProfile(params);
+}

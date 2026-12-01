@@ -561,6 +561,198 @@ class _RegisterScreenState extends State<RegisterScreen> {
     context.read<AuthCubit>().register(params);
   }
 
+  Future<void> _showAccountCreatedModal(
+    BuildContext context,
+    RegistrationResult result,
+  ) async {
+    final phone = _telefonoCtrl.text.trim();
+    final initialPin = (result.initialPin != null && result.initialPin!.trim().isNotEmpty)
+        ? result.initialPin!.trim()
+        : (phone.length >= 4 ? phone.substring(phone.length - 4) : '1234');
+    var copied = false;
+
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogCtx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          backgroundColor: ctx.gpCard,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+            side: BorderSide(color: ctx.gpBorder),
+          ),
+          title: Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: ctx.gpSuccess.withValues(alpha: 0.14),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(
+                  Icons.check_circle_rounded,
+                  color: ctx.gpSuccess,
+                  size: 26,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  '¡Cuenta creada con éxito!',
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
+                    color: ctx.gpTextPrimary,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: ctx.gpSurface,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: ctx.gpBorder),
+                  ),
+                  child: Column(
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            'Cuenta bancaria',
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: ctx.gpTextSecondary,
+                            ),
+                          ),
+                          Text(
+                            result.accountNumber,
+                            style: TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w700,
+                              color: ctx.gpTextPrimary,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            'Saldo inicial',
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: ctx.gpTextSecondary,
+                            ),
+                          ),
+                          Text(
+                            Formatters.currency(result.initialBalance),
+                            style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w800,
+                              color: ctx.gpSuccess,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: ctx.gpPrimarySoft,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(
+                      color: ctx.gpPrimary.withValues(alpha: 0.45),
+                    ),
+                  ),
+                  child: Column(
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(Icons.key_rounded, size: 16, color: ctx.gpPrimary),
+                          const SizedBox(width: 6),
+                          Text(
+                            'TU NIP TRANSACCIONAL INICIAL',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 0.7,
+                              color: ctx.gpPrimary,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        initialPin,
+                        style: TextStyle(
+                          fontSize: 32,
+                          fontWeight: FontWeight.w900,
+                          letterSpacing: 10,
+                          color: ctx.gpTextPrimary,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      OutlinedButton.icon(
+                        onPressed: () async {
+                          await Clipboard.setData(ClipboardData(text: initialPin));
+                          setDialogState(() => copied = true);
+                          if (ctx.mounted) {
+                            AppAlerts.toast(
+                              ctx,
+                              message: 'NIP copiado al portapapeles',
+                              kind: AlertKind.success,
+                            );
+                          }
+                        },
+                        icon: Icon(
+                          copied ? Icons.check_rounded : Icons.copy_rounded,
+                          size: 16,
+                        ),
+                        label: Text(copied ? 'NIP copiado' : 'Copiar NIP'),
+                      ),
+                      const SizedBox(height: 10),
+                      Text(
+                        'Usarás este NIP de 4 dígitos para autorizar tus compras y pagos. También podrás verlo o cambiarlo en cualquier momento desde Seguridad.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          height: 1.4,
+                          color: ctx.gpTextSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton(
+                onPressed: () => Navigator.of(ctx).pop(),
+                child: const Text('Entendido, ir a iniciar sesión'),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final pendingCurrentStep = _pendingFieldsForStep(_currentStep);
@@ -586,13 +778,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
           listener: (context, state) async {
             if (state.registrationResult != null) {
               final r = state.registrationResult!;
-              await AppAlerts.success(
-                context,
-                title: '¡Cuenta creada con éxito!',
-                message:
-                    '${r.message}\n\nCuenta bancaria: ${r.accountNumber}\nSaldo inicial: ${Formatters.currency(r.initialBalance)}\n\nAhora inicia sesión y configura tu verificación 2FA.',
-                confirmLabel: 'Ir a iniciar sesión',
-              );
+              await _showAccountCreatedModal(context, r);
               if (context.mounted) {
                 context.go('/login');
               }

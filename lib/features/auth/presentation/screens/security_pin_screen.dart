@@ -36,6 +36,10 @@ class _SecurityPinScreenState extends State<SecurityPinScreen> {
   Timer? _cooldownTimer;
   int _cooldownSeconds = 0;
 
+  String? _revealedPin;
+  int _revealSecondsLeft = 0;
+  Timer? _revealTimer;
+
   @override
   void initState() {
     super.initState();
@@ -51,6 +55,7 @@ class _SecurityPinScreenState extends State<SecurityPinScreen> {
   @override
   void dispose() {
     _cooldownTimer?.cancel();
+    _revealTimer?.cancel();
     for (final c in [_passwordCtrl, _otpCtrl, _newPinCtrl, _confirmPinCtrl]) {
       c.removeListener(_onFormChanged);
       c.dispose();
@@ -190,6 +195,7 @@ class _SecurityPinScreenState extends State<SecurityPinScreen> {
       _otpCtrl.clear();
       _newPinCtrl.clear();
       _confirmPinCtrl.clear();
+      _hideRevealedPin();
       if (!mounted) return;
       setState(() => _success = msg);
       await AppAlerts.success(
@@ -213,6 +219,298 @@ class _SecurityPinScreenState extends State<SecurityPinScreen> {
     }
   }
 
+  void _hideRevealedPin() {
+    _revealTimer?.cancel();
+    _revealTimer = null;
+    if (mounted) {
+      setState(() {
+        _revealedPin = null;
+        _revealSecondsLeft = 0;
+      });
+    } else {
+      _revealedPin = null;
+      _revealSecondsLeft = 0;
+    }
+  }
+
+  void _startRevealCountdown() {
+    _revealTimer?.cancel();
+    setState(() => _revealSecondsLeft = 30);
+    _revealTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
+      if (_revealSecondsLeft <= 1) {
+        timer.cancel();
+        _hideRevealedPin();
+      } else {
+        setState(() => _revealSecondsLeft--);
+      }
+    });
+  }
+
+  Future<void> _copyRevealedPin() async {
+    final pin = _revealedPin;
+    if (pin == null) return;
+    await Clipboard.setData(ClipboardData(text: pin));
+    if (mounted) {
+      AppAlerts.toast(
+        context,
+        message: 'NIP copiado al portapapeles',
+        kind: AlertKind.success,
+      );
+    }
+  }
+
+  Future<void> _openRevealPinDialog() async {
+    final passCtrl = TextEditingController();
+    var obscure = true;
+    var loading = false;
+    String? dialogError;
+    final authCubit = context.read<AuthCubit>();
+
+    try {
+      final resultPin = await showDialog<String>(
+        context: context,
+        builder: (dialogCtx) => StatefulBuilder(
+          builder: (ctx, setDialogState) => AlertDialog(
+            backgroundColor: ctx.gpCard,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(18),
+              side: BorderSide(color: ctx.gpBorder),
+            ),
+            title: Text(
+              'Confirmar identidad',
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w800,
+                color: ctx.gpTextPrimary,
+              ),
+            ),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'Ingresa tu contraseña de acceso para consultar tu NIP transaccional de 4 dígitos.',
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    color: ctx.gpTextSecondary,
+                    height: 1.4,
+                  ),
+                ),
+                const SizedBox(height: 14),
+                if (dialogError != null) ...[
+                  FeedbackBanner(message: dialogError!),
+                  const SizedBox(height: 12),
+                ],
+                TextField(
+                  controller: passCtrl,
+                  obscureText: obscure,
+                  maxLength: 30,
+                  decoration: InputDecoration(
+                    labelText: 'Contraseña de acceso *',
+                    counterText: '',
+                    prefixIcon: const Icon(Icons.lock_outline_rounded),
+                    suffixIcon: IconButton(
+                      icon: Icon(
+                        obscure
+                            ? Icons.visibility_outlined
+                            : Icons.visibility_off_outlined,
+                      ),
+                      onPressed: () => setDialogState(() => obscure = !obscure),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: loading ? null : () => Navigator.of(ctx).pop(),
+                child: const Text('Cancelar'),
+              ),
+              FilledButton(
+                onPressed: loading
+                    ? null
+                    : () async {
+                        final pass = passCtrl.text.trim();
+                        if (pass.isEmpty) {
+                          setDialogState(
+                            () => dialogError = 'Ingresa tu contraseña de acceso.',
+                          );
+                          return;
+                        }
+                        setDialogState(() {
+                          loading = true;
+                          dialogError = null;
+                        });
+                        try {
+                          final nip = await authCubit.revealPin(pass);
+                          if (ctx.mounted) {
+                            Navigator.of(ctx).pop(nip);
+                          }
+                        } on AppException catch (e) {
+                          setDialogState(() {
+                            loading = false;
+                            dialogError = e.message;
+                          });
+                        } catch (_) {
+                          setDialogState(() {
+                            loading = false;
+                            dialogError = 'No se pudo consultar tu NIP.';
+                          });
+                        }
+                      },
+                child: loading
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : const Text('Mostrar NIP'),
+              ),
+            ],
+          ),
+        ),
+      );
+
+      if (resultPin != null && mounted) {
+        setState(() => _revealedPin = resultPin);
+        _startRevealCountdown();
+        AppAlerts.toast(
+          context,
+          message: 'NIP visible durante 30 segundos',
+          kind: AlertKind.success,
+        );
+      }
+    } finally {
+      passCtrl.dispose();
+    }
+  }
+
+  Widget _buildViewPinCard(BuildContext context) {
+    final pin = _revealedPin;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(22),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: context.gpPrimarySoft,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Icon(
+                    Icons.visibility_outlined,
+                    color: context.gpPrimary,
+                    size: 24,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    'Mi NIP transaccional',
+                    style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w800,
+                      color: context.gpTextPrimary,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Consulta tu NIP actual de 4 dígitos confirmando tu contraseña de acceso.',
+              style: TextStyle(
+                color: context.gpTextSecondary,
+                fontSize: 13.5,
+                height: 1.4,
+              ),
+            ),
+            const SizedBox(height: 14),
+            Container(
+              padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 12),
+              decoration: BoxDecoration(
+                color: context.gpSurface,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: context.gpBorder),
+              ),
+              child: Column(
+                children: [
+                  Text(
+                    'NIP ACTUAL',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 0.8,
+                      color: context.gpTextSecondary,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    pin ?? '••••',
+                    style: TextStyle(
+                      fontSize: 28,
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: 10,
+                      color: context.gpPrimary,
+                    ),
+                  ),
+                  if (pin != null) ...[
+                    const SizedBox(height: 6),
+                    Text(
+                      'Se ocultará automáticamente en ${_revealSecondsLeft}s',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: context.gpTextSecondary,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(height: 14),
+            if (pin != null)
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: _copyRevealedPin,
+                      icon: const Icon(Icons.copy_rounded, size: 18),
+                      label: const Text('Copiar NIP'),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: _hideRevealedPin,
+                      icon: const Icon(Icons.visibility_off_outlined, size: 18),
+                      label: const Text('Ocultar'),
+                    ),
+                  ),
+                ],
+              )
+            else
+              PrimaryActionButton(
+                label: 'Ver mi NIP',
+                icon: Icons.visibility_outlined,
+                onPressed: _openRevealPinDialog,
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final authState = context.watch<AuthCubit>().state;
@@ -226,13 +524,24 @@ class _SecurityPinScreenState extends State<SecurityPinScreen> {
           builder: (context, constraints) {
             final isWide = constraints.maxWidth >= 800;
             final sessionCard = _buildSessionCard(context, authState, accountState);
+            final viewPinCard = _buildViewPinCard(context);
             final pinCard = _buildChangePinCard(context);
 
             if (isWide) {
               return Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Expanded(flex: 5, child: sessionCard),
+                  Expanded(
+                    flex: 5,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        sessionCard,
+                        const SizedBox(height: 18),
+                        viewPinCard,
+                      ],
+                    ),
+                  ),
                   const SizedBox(width: 20),
                   Expanded(flex: 7, child: pinCard),
                 ],
@@ -242,6 +551,8 @@ class _SecurityPinScreenState extends State<SecurityPinScreen> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 sessionCard,
+                const SizedBox(height: 18),
+                viewPinCard,
                 const SizedBox(height: 18),
                 pinCard,
               ],

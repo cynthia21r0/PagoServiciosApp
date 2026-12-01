@@ -99,4 +99,29 @@ class AuthRepositoryImpl implements AuthRepository {
     required String newPin,
   }) =>
       _remote.changePinSecure(password: password, otp: otp, newPin: newPin);
+
+  @override
+  Future<String> revealPin({required String password}) =>
+      _remote.revealPin(password: password);
+
+  @override
+  Future<({String message, String? maskedEmail})> requestPasswordReset({
+    required String email,
+  }) =>
+      _remote.requestPasswordReset(email: email);
+
+  @override
+  Future<String> resetPassword({
+    required String email,
+    required String otp,
+    required String newPassword,
+  }) =>
+      _remote.resetPassword(email: email, otp: otp, newPassword: newPassword);
+
+  @override
+  Future<UserProfile> getProfile() => _remote.getProfile();
+
+  @override
+  Future<UserProfile> updateProfile(UpdateProfileParams params) =>
+      _remote.updateProfile(params);
 }

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import '../config/app_config.dart';
@@ -27,7 +28,8 @@ class DioClient {
                   'Content-Type': 'application/json',
                   'Accept': 'application/json',
                 },
-                validateStatus: (status) => status != null && status >= 200 && status < 300,
+                validateStatus: (status) =>
+                    status != null && status >= 200 && status < 300,
               ),
             ) {
     _dio.interceptors.addAll([
@@ -65,6 +67,12 @@ class DioClient {
       );
     } on DioException catch (e) {
       throw _extractAppException(e);
+    } on AppException {
+      rethrow;
+    } catch (_) {
+      throw const UnexpectedServerException(
+        'Ocurrió un inconveniente al consultar el servidor. Intenta nuevamente.',
+      );
     }
   }
 
@@ -83,6 +91,36 @@ class DioClient {
       );
     } on DioException catch (e) {
       throw _extractAppException(e);
+    } on AppException {
+      rethrow;
+    } catch (_) {
+      throw const UnexpectedServerException(
+        'Ocurrió un inconveniente al enviar tu solicitud. Intenta nuevamente.',
+      );
+    }
+  }
+
+  Future<Response<T>> put<T>(
+    String path, {
+    Object? data,
+    Map<String, dynamic>? queryParameters,
+    Options? options,
+  }) async {
+    try {
+      return await _dio.put<T>(
+        path,
+        data: data,
+        queryParameters: queryParameters,
+        options: options,
+      );
+    } on DioException catch (e) {
+      throw _extractAppException(e);
+    } on AppException {
+      rethrow;
+    } catch (_) {
+      throw const UnexpectedServerException(
+        'Ocurrió un inconveniente al actualizar tus datos. Intenta nuevamente.',
+      );
     }
   }
 
@@ -93,82 +131,185 @@ class DioClient {
     return mapDioException(e);
   }
 
-  static AppException mapDioException(DioException e) {
-    if (e.type == DioExceptionType.connectionTimeout ||
-        e.type == DioExceptionType.receiveTimeout ||
-        e.type == DioExceptionType.sendTimeout) {
-      return const RequestTimeoutException(
-        'Tiempo de espera agotado al comunicarse con el servidor.',
-      );
-    }
-    if (e.type == DioExceptionType.connectionError || e.response == null) {
-      return const NetworkException(
-        'No fue posible conectar con el servidor. Verifica tu conexión a internet.',
-      );
-    }
-
-    final status = e.response?.statusCode ?? 500;
-    final data = e.response?.data;
-    String message = 'Error al procesar la solicitud.';
-    Map<String, String>? fieldErrors;
-    String? errorCode;
-    String? providerCode;
-
-    if (data is Map) {
-      final rawMsg = data['mensaje'] ?? data['message'] ?? data['error'];
-      if (rawMsg is String && rawMsg.trim().isNotEmpty) {
-        message = rawMsg.trim();
-      }
-      final rawErrors = data['errores'];
-      if (rawErrors is Map) {
-        errorCode = rawErrors['codigo']?.toString();
-        providerCode = rawErrors['codigoProveedor']?.toString();
-        fieldErrors = rawErrors.map(
-          (k, v) => MapEntry(k.toString(), v?.toString() ?? ''),
-        );
-      }
-    }
-
-    final path = e.requestOptions.path;
-    final isPublicAuthPath = path.endsWith(ApiEndpoints.login) ||
-        path.endsWith(ApiEndpoints.validate2fa) ||
-        path.endsWith(ApiEndpoints.resendOtp) ||
-        path.endsWith(ApiEndpoints.register) ||
-        path.endsWith(ApiEndpoints.checkEmail);
-
-    // Entering a wrong transactional PIN/password or OTP returns 401 from
-    // payment or PIN-change endpoints, but the JWT session itself is still valid.
-    final isCredentialAuthAction = path.endsWith(ApiEndpoints.payService) ||
-        path.endsWith(ApiEndpoints.changePinSecure) ||
-        path.endsWith(ApiEndpoints.updatePin);
-    final isWrongCredentialMsg = RegExp(
-      r'pin|nip|password|contrase[nñ]a|otp|c[oó]digo',
-      caseSensitive: false,
-    ).hasMatch(message);
-
+  static String _defaultMessageForStatus(int status) {
     switch (status) {
       case 400:
-        return ValidationException(message, fieldErrors: fieldErrors);
+        return 'Algunos datos enviados no son válidos. Revisa la información e intenta nuevamente.';
       case 401:
-        if (isPublicAuthPath || (isCredentialAuthAction && isWrongCredentialMsg)) {
-          return UnauthorizedException(message);
-        }
-        return SessionExpiredException(message);
+        return 'Tu sesión ha expirado o las credenciales no son válidas.';
       case 403:
-        return ForbiddenException(message);
+        return 'No tienes permiso para realizar esta acción.';
       case 404:
-        return NotFoundException(message);
+        return 'No encontramos la información o el servicio solicitado.';
       case 409:
-        if (errorCode == 'SESION_ACTIVA') {
-          return SessionConflictException(message);
-        }
-        return DuplicateOperationException(message);
+        return 'Ya existe un registro o una operación en curso con estos mismos datos.';
       case 422:
-        return ProviderRejectedException(message, providerCode: providerCode);
+        return 'La operación fue rechazada por el proveedor de pagos. No se realizó ningún cargo a tu cuenta.';
+      case 502:
       case 503:
-        return ProviderUnavailableException(message);
+      case 504:
+        return 'El servicio de pagos no está disponible temporalmente. No se realizó ningún cargo; intenta más tarde.';
       default:
-        return UnexpectedServerException(message, statusCode: status);
+        return 'Ocurrió un inconveniente temporal en el servidor. Intenta nuevamente en unos momentos.';
+    }
+  }
+
+  static String humanizeApiMessage(
+    Object? rawMessage, {
+    int status = 500,
+    String? providerCode,
+  }) {
+    try {
+      final raw = rawMessage?.toString().trim() ?? '';
+      final lower = raw.toLowerCase();
+
+      if (providerCode == '55' ||
+          lower.contains('validips') ||
+          lower.contains('validationcompleted=false') ||
+          lower.contains('isvalid=false') ||
+          lower.contains('ip no autorizada')) {
+        return 'La compra fue rechazada por el proveedor por restricción de origen (IP no autorizada). No se realizó ningún cargo a tu cuenta.';
+      }
+
+      if (lower.contains('sin_token') ||
+          lower.contains('sin_conexion') ||
+          lower.contains('error_cifrado') ||
+          lower.contains('connection refused') ||
+          lower.contains('socketexception')) {
+        return 'No fue posible establecer comunicación con el proveedor de pagos en este momento. No se realizó ningún cargo; intenta más tarde.';
+      }
+
+      if (lower.contains('timeout') ||
+          lower.contains('timed out') ||
+          lower.contains('gateway timeout')) {
+        return 'El proveedor tardó demasiado en responder. Revisa tu historial en unos momentos antes de volver a intentar.';
+      }
+
+      final looksTechnical = raw.isEmpty ||
+          (raw.startsWith('{') && (raw.contains('=') || raw.contains('":'))) ||
+          (raw.startsWith('<') && raw.endsWith('>')) ||
+          raw.startsWith('[') ||
+          RegExp(
+            r'^(bad request|unauthorized|forbidden|not found|conflict|internal server error|bad gateway|service unavailable|unprocessable entity)$',
+            caseSensitive: false,
+          ).hasMatch(raw) ||
+          RegExp(
+            r'exception|feign|http_\d+|error_[a-z_]+|java\.|org\.springframework|hibernate|sqlstate|nullpointer|stacktrace|dioexception',
+            caseSensitive: false,
+          ).hasMatch(raw);
+
+      if (looksTechnical) {
+        return _defaultMessageForStatus(status);
+      }
+      return raw;
+    } catch (_) {
+      return _defaultMessageForStatus(status);
+    }
+  }
+
+  static AppException mapDioException(DioException e) {
+    try {
+      if (e.type == DioExceptionType.connectionTimeout ||
+          e.type == DioExceptionType.receiveTimeout ||
+          e.type == DioExceptionType.sendTimeout) {
+        return const RequestTimeoutException(
+          'El servidor tardó demasiado en responder. Verifica tu conexión e intenta nuevamente.',
+        );
+      }
+      if (e.type == DioExceptionType.connectionError || e.response == null) {
+        return const NetworkException(
+          'No fue posible conectar con el servidor. Verifica tu conexión a internet.',
+        );
+      }
+
+      final status = e.response?.statusCode ?? 500;
+      final rawData = e.response?.data;
+      Object? rawMsg;
+      Map<String, String>? fieldErrors;
+      String? errorCode;
+      String? providerCode;
+
+      try {
+        dynamic data = rawData;
+        if (data is String && data.trim().isNotEmpty) {
+          try {
+            data = jsonDecode(data);
+          } catch (_) {
+            rawMsg = data;
+          }
+        }
+        if (data is Map) {
+          rawMsg = data['mensaje'] ?? data['message'] ?? data['error'];
+          final rawErrors = data['errores'];
+          if (rawErrors is Map) {
+            errorCode = rawErrors['codigo']?.toString();
+            providerCode = rawErrors['codigoProveedor']?.toString();
+            fieldErrors = rawErrors.map(
+              (k, v) => MapEntry(k.toString(), v?.toString() ?? ''),
+            );
+          }
+        }
+      } catch (_) {
+        rawMsg = null;
+      }
+
+      final message = humanizeApiMessage(
+        rawMsg,
+        status: status,
+        providerCode: providerCode,
+      );
+
+      final path = e.requestOptions.path;
+      final isPublicAuthPath = path.endsWith(ApiEndpoints.login) ||
+          path.endsWith(ApiEndpoints.validate2fa) ||
+          path.endsWith(ApiEndpoints.resendOtp) ||
+          path.endsWith(ApiEndpoints.register) ||
+          path.endsWith(ApiEndpoints.checkEmail) ||
+          path.endsWith(ApiEndpoints.checkCurp) ||
+          path.endsWith(ApiEndpoints.checkRfc) ||
+          path.endsWith(ApiEndpoints.requestPasswordReset) ||
+          path.endsWith(ApiEndpoints.resetPassword);
+
+      // Entering a wrong transactional PIN/password or OTP returns 401 from
+      // payment or PIN endpoints, while the JWT session itself remains valid.
+      final isCredentialAuthAction = path.endsWith(ApiEndpoints.payService) ||
+          path.endsWith(ApiEndpoints.changePinSecure) ||
+          path.endsWith(ApiEndpoints.viewPin) ||
+          path.endsWith(ApiEndpoints.updatePin);
+      final isWrongCredentialMsg = RegExp(
+        r'pin|nip|password|contrase[nñ]a|otp|c[oó]digo',
+        caseSensitive: false,
+      ).hasMatch(message);
+
+      switch (status) {
+        case 400:
+          return ValidationException(message, fieldErrors: fieldErrors);
+        case 401:
+          if (isPublicAuthPath ||
+              (isCredentialAuthAction && isWrongCredentialMsg)) {
+            return UnauthorizedException(message);
+          }
+          return SessionExpiredException(message);
+        case 403:
+          return ForbiddenException(message);
+        case 404:
+          return NotFoundException(message);
+        case 409:
+          if (errorCode == 'SESION_ACTIVA') {
+            return SessionConflictException(message);
+          }
+          return DuplicateOperationException(message);
+        case 422:
+          return ProviderRejectedException(message, providerCode: providerCode);
+        case 503:
+          return ProviderUnavailableException(message);
+        default:
+          return UnexpectedServerException(message, statusCode: status);
+      }
+    } catch (_) {
+      return const UnexpectedServerException(
+        'Ocurrió un inconveniente temporal. Intenta nuevamente en unos momentos.',
+      );
     }
   }
 }
@@ -202,9 +343,11 @@ class _SanitizedLogInterceptor extends Interceptor {
     'authorization',
     'x-pre-auth-token',
     'password',
+    'nuevapassword',
     'passwordopin',
     'nuevopin',
     'pin',
+    'nip',
     'otp',
     'totpsecret',
     'token',
@@ -222,7 +365,9 @@ class _SanitizedLogInterceptor extends Interceptor {
   @override
   void onResponse(Response response, ResponseInterceptorHandler handler) {
     if (kDebugMode) {
-      debugPrint('[HTTP <-] ${response.statusCode} ${response.requestOptions.path}');
+      debugPrint(
+        '[HTTP <-] ${response.statusCode} ${response.requestOptions.path}',
+      );
     }
     handler.next(response);
   }

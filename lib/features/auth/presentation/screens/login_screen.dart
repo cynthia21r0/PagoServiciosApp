@@ -187,7 +187,21 @@ class _LoginScreenState extends State<LoginScreen> {
                                 ),
                                 validator: BackendValidators.validateLoginPassword,
                               ),
-                              const SizedBox(height: 22),
+                              Align(
+                                alignment: Alignment.centerRight,
+                                child: TextButton(
+                                  onPressed: () => context.go('/forgot-password'),
+                                  style: TextButton.styleFrom(
+                                    visualDensity: VisualDensity.compact,
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 4,
+                                      vertical: 6,
+                                    ),
+                                  ),
+                                  child: const Text('¿Olvidaste tu contraseña?'),
+                                ),
+                              ),
+                              const SizedBox(height: 10),
                               PrimaryActionButton(
                                 key: const Key('login_submit_button'),
                                 label: 'Continuar a verificación 2FA',

@@ -12,6 +12,7 @@ import 'features/auth/data/datasources/auth_remote_datasource.dart';
 import 'features/auth/data/repositories/auth_repository_impl.dart';
 import 'features/auth/domain/usecases/auth_usecases.dart';
 import 'features/auth/presentation/cubit/auth_cubit.dart';
+import 'features/auth/presentation/screens/forgot_password_screen.dart';
 import 'features/auth/presentation/screens/login_screen.dart';
 import 'features/auth/presentation/screens/register_screen.dart';
 import 'features/auth/presentation/screens/two_factor_screen.dart';
@@ -91,6 +92,11 @@ class _GestoPagoAppState extends State<GestoPagoApp>
           registerUseCase: RegisterUseCase(authRepo),
           requestPinOtpUseCase: RequestPinOtpUseCase(authRepo),
           changePinUseCase: ChangePinUseCase(authRepo),
+          revealPinUseCase: RevealPinUseCase(authRepo),
+          requestPasswordResetUseCase: RequestPasswordResetUseCase(authRepo),
+          resetPasswordUseCase: ResetPasswordUseCase(authRepo),
+          getProfileUseCase: GetProfileUseCase(authRepo),
+          updateProfileUseCase: UpdateProfileUseCase(authRepo),
           checkEmailAvailableUseCase: CheckEmailAvailableUseCase(authRepo),
           checkCurpAvailableUseCase: CheckCurpAvailableUseCase(authRepo),
           checkRfcAvailableUseCase: CheckRfcAvailableUseCase(authRepo),
@@ -152,7 +158,10 @@ class _GestoPagoAppState extends State<GestoPagoApp>
       redirect: (context, state) {
         final authStatus = _authCubit.state.status;
         final path = state.uri.path;
-        final isPublic = path == '/login' || path == '/register' || path == '/2fa';
+        final isPublic = path == '/login' ||
+            path == '/register' ||
+            path == '/forgot-password' ||
+            path == '/2fa';
 
         if (authStatus == AuthStatus.authenticated) {
           if (isPublic) return '/home';
@@ -176,6 +185,10 @@ class _GestoPagoAppState extends State<GestoPagoApp>
         GoRoute(
           path: '/register',
           builder: (_, _) => const RegisterScreen(),
+        ),
+        GoRoute(
+          path: '/forgot-password',
+          builder: (_, _) => const ForgotPasswordScreen(),
         ),
         GoRoute(
           path: '/2fa',

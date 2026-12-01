@@ -12,7 +12,11 @@ class ApiEndpoints {
   static const String checkRfc = '/auth/verificar-rfc';
   static const String requestPinOtp = '/auth/pin/solicitar-otp';
   static const String changePinSecure = '/auth/pin/cambiar-con-seguridad';
+  static const String viewPin = '/auth/pin/consultar';
   static const String updatePin = '/auth/pin';
+  static const String requestPasswordReset = '/auth/password/solicitar-recuperacion';
+  static const String resetPassword = '/auth/password/restablecer';
+  static const String profile = '/auth/perfil';
 
   static const String myAccounts = '/cuentas/mis-cuentas';
 

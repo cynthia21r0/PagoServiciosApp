@@ -7,6 +7,7 @@ import '../../../../core/validators/backend_validators.dart';
 import '../../../../core/widgets/app_alerts.dart';
 import '../../../../core/widgets/common_widgets.dart';
 import '../../../accounts/presentation/cubit/account_cubit.dart';
+import '../../domain/catalog_filters.dart';
 import '../../domain/entities/catalog_product.dart';
 import '../cubit/catalog_cubit.dart';
 
@@ -107,6 +108,11 @@ class _CatalogScreenState extends State<CatalogScreen> {
             const SizedBox(height: 8),
             _infoRow(
               ctx,
+              'Categoría',
+              classifyCatalogProduct(product).displayPath,
+            ),
+            _infoRow(
+              ctx,
               'Precio',
               product.isOpenAmount
                   ? 'Monto abierto (\$1.00 - \$10,000.00)'
@@ -171,6 +177,208 @@ class _CatalogScreenState extends State<CatalogScreen> {
     } finally {
       _isOpeningProduct = false;
     }
+  }
+
+  Future<void> _openFiltersSheet() async {
+    final cubit = context.read<CatalogCubit>();
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: context.gpCard,
+      shape: RoundedRectangleBorder(
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
+        side: BorderSide(color: context.gpBorder),
+      ),
+      builder: (sheetCtx) => BlocProvider.value(
+        value: cubit,
+        child: BlocBuilder<CatalogCubit, CatalogState>(
+          builder: (ctx, state) {
+            final serviceValues = <String>['Todos', ...state.serviceOptions.map((s) => s.id)];
+            final selectedSrv = serviceValues.contains(state.selectedService)
+                ? state.selectedService
+                : 'Todos';
+
+            return SafeArea(
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(
+                  20,
+                  18,
+                  20,
+                  20 + MediaQuery.of(ctx).viewInsets.bottom,
+                ),
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            'Refinar filtros',
+                            style: TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w800,
+                              color: ctx.gpTextPrimary,
+                            ),
+                          ),
+                          IconButton(
+                            onPressed: () => Navigator.of(ctx).pop(),
+                            icon: Icon(Icons.close_rounded, color: ctx.gpTextSecondary),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      Text(
+                        'Marca / Servicio',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                          color: ctx.gpTextSecondary,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      DropdownButtonFormField<String>(
+                        key: ValueKey('srv_${state.selectedCategoryId}_${state.selectedSubcategoryId}_$selectedSrv'),
+                        initialValue: selectedSrv,
+                        isExpanded: true,
+                        decoration: const InputDecoration(
+                          contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                        ),
+                        items: [
+                          DropdownMenuItem(
+                            value: 'Todos',
+                            child: Text(
+                              'Todos (${state.serviceOptions.length} marcas)',
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          ...state.serviceOptions.map(
+                            (srv) => DropdownMenuItem(
+                              value: srv.id,
+                              child: Text(
+                                '${srv.label} (${srv.count})',
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ),
+                        ],
+                        onChanged: (v) {
+                          if (v != null) cubit.selectService(v);
+                        },
+                      ),
+                      const SizedBox(height: 16),
+                      Text(
+                        'Tipo de cobro',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                          color: ctx.gpTextSecondary,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        children: ChargeTypeFilter.values.map((type) {
+                          return ChoiceChip(
+                            label: Text(type.label),
+                            selected: state.chargeType == type,
+                            showCheckmark: false,
+                            onSelected: (_) => cubit.selectChargeType(type),
+                          );
+                        }).toList(),
+                      ),
+                      const SizedBox(height: 16),
+                      Text(
+                        'Rango de precio',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                          color: ctx.gpTextSecondary,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        children: PriceRangeFilter.values.map((range) {
+                          return ChoiceChip(
+                            label: Text(range.label),
+                            selected: state.priceRange == range,
+                            showCheckmark: false,
+                            onSelected: state.chargeType == ChargeTypeFilter.open
+                                ? null
+                                : (_) => cubit.selectPriceRange(range),
+                          );
+                        }).toList(),
+                      ),
+                      const SizedBox(height: 16),
+                      Text(
+                        'Ordenar por',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                          color: ctx.gpTextSecondary,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        children: CatalogSortOption.values.map((sort) {
+                          return ChoiceChip(
+                            label: Text(sort.label),
+                            selected: state.sortBy == sort,
+                            showCheckmark: false,
+                            onSelected: (_) => cubit.selectSort(sort),
+                          );
+                        }).toList(),
+                      ),
+                      const SizedBox(height: 10),
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(
+                          'Solo disponibles',
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                            color: ctx.gpTextPrimary,
+                          ),
+                        ),
+                        value: state.onlyAvailable,
+                        onChanged: cubit.toggleOnlyAvailable,
+                      ),
+                      const SizedBox(height: 14),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: OutlinedButton(
+                              onPressed: () {
+                                _searchCtrl.clear();
+                                cubit.clearFilters();
+                              },
+                              child: const Text('Limpiar todo'),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: FilledButton(
+                              onPressed: () => Navigator.of(ctx).pop(),
+                              child: Text('Ver ${state.filteredProducts.length}'),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
   }
 
   Widget _infoRow(BuildContext context, String label, String value) => Padding(
@@ -320,86 +528,223 @@ class _CatalogScreenState extends State<CatalogScreen> {
           SliverToBoxAdapter(
             child: BlocBuilder<CatalogCubit, CatalogState>(
               builder: (context, state) {
+                final cubit = context.read<CatalogCubit>();
+                final showQuickServices = state.selectedCategoryId != 'all' &&
+                    state.serviceOptions.length > 1 &&
+                    state.serviceOptions.length <= 14;
+
                 return Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      TextField(
-                        controller: _searchCtrl,
-                        autocorrect: false,
-                        maxLength: 30,
-                        inputFormatters: const [
-                          NoLeadingWhitespaceInputFormatter(),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: TextField(
+                              controller: _searchCtrl,
+                              autocorrect: false,
+                              maxLength: 60,
+                              inputFormatters: const [
+                                NoLeadingWhitespaceInputFormatter(),
+                              ],
+                              onChanged: cubit.updateSearch,
+                              decoration: InputDecoration(
+                                hintText: 'Buscar Telcel, CFE, Xbox...',
+                                counterText: '',
+                                prefixIcon: const Icon(Icons.search_rounded),
+                                suffixIcon: state.searchQuery.isNotEmpty
+                                    ? IconButton(
+                                        icon: const Icon(Icons.clear_rounded),
+                                        onPressed: () {
+                                          _searchCtrl.clear();
+                                          cubit.updateSearch('');
+                                        },
+                                      )
+                                    : null,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Badge(
+                            isLabelVisible: state.activeAdvancedCount > 0,
+                            label: Text('${state.activeAdvancedCount}'),
+                            child: OutlinedButton.icon(
+                              onPressed: _openFiltersSheet,
+                              style: OutlinedButton.styleFrom(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 14,
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(14),
+                                ),
+                              ),
+                              icon: const Icon(Icons.tune_rounded, size: 19),
+                              label: const Text('Filtros'),
+                            ),
+                          ),
                         ],
-                        onChanged: (v) =>
-                            context.read<CatalogCubit>().updateSearch(v),
-                        decoration: InputDecoration(
-                          hintText: 'Buscar servicio o producto (ej. Telcel, CFE)...',
-                          counterText: '',
-                          prefixIcon: const Icon(Icons.search_rounded),
-                          suffixIcon: state.searchQuery.isNotEmpty
-                              ? IconButton(
-                                  icon: const Icon(Icons.clear_rounded),
-                                  onPressed: () {
-                                    _searchCtrl.clear();
-                                    context.read<CatalogCubit>().updateSearch('');
-                                  },
-                                )
-                              : null,
-                        ),
                       ),
                       const SizedBox(height: 12),
-                      if (state.categories.length > 1)
+                      // Nivel 1: Categoría principal
+                      if (state.categoryOptions.length > 1) ...[
+                        Text(
+                          'CATEGORÍA',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 0.6,
+                            color: context.gpTextSecondary,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
                         SizedBox(
-                          height: 42,
+                          height: 40,
                           child: ListView.separated(
                             scrollDirection: Axis.horizontal,
-                            itemCount: state.categories.length,
+                            itemCount: state.categoryOptions.length,
                             separatorBuilder: (_, _) => const SizedBox(width: 8),
                             itemBuilder: (_, idx) {
-                              final cat = state.categories[idx];
-                              final selected = cat == state.selectedCategory;
+                              final opt = state.categoryOptions[idx];
                               return ChoiceChip(
-                                label: Text(cat),
-                                selected: selected,
+                                label: Text('${opt.label} (${opt.count})'),
+                                selected: opt.id == state.selectedCategoryId,
                                 showCheckmark: false,
-                                onSelected: (_) => context
-                                    .read<CatalogCubit>()
-                                    .selectCategory(cat),
+                                onSelected: (_) => cubit.selectCategory(opt.id),
                               );
                             },
                           ),
                         ),
+                      ],
+                      // Nivel 2: Subcategoría / Compañía (en cascada)
+                      if (state.subcategoryOptions.length > 1) ...[
+                        const SizedBox(height: 10),
+                        Text(
+                          state.selectedCategoryId == 'recargas'
+                              ? 'COMPAÑÍA'
+                              : 'SUBCATEGORÍA',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 0.6,
+                            color: context.gpTextSecondary,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        SizedBox(
+                          height: 38,
+                          child: ListView.separated(
+                            scrollDirection: Axis.horizontal,
+                            itemCount: state.subcategoryOptions.length,
+                            separatorBuilder: (_, _) => const SizedBox(width: 8),
+                            itemBuilder: (_, idx) {
+                              final sub = state.subcategoryOptions[idx];
+                              return ChoiceChip(
+                                label: Text('${sub.label} (${sub.count})'),
+                                selected: sub.id == state.selectedSubcategoryId,
+                                showCheckmark: false,
+                                onSelected: (_) => cubit.selectSubcategory(sub.id),
+                              );
+                            },
+                          ),
+                        ),
+                      ],
+                      // Nivel 3 rápido: Marca / Servicio en cascada
+                      if (showQuickServices) ...[
+                        const SizedBox(height: 10),
+                        Text(
+                          'SERVICIO / MARCA',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 0.6,
+                            color: context.gpTextSecondary,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        SizedBox(
+                          height: 38,
+                          child: ListView.separated(
+                            scrollDirection: Axis.horizontal,
+                            itemCount: state.serviceOptions.length + 1,
+                            separatorBuilder: (_, _) => const SizedBox(width: 8),
+                            itemBuilder: (_, idx) {
+                              if (idx == 0) {
+                                return ChoiceChip(
+                                  label: const Text('Todos'),
+                                  selected: state.selectedService == 'Todos',
+                                  showCheckmark: false,
+                                  onSelected: (_) => cubit.selectService('Todos'),
+                                );
+                              }
+                              final srv = state.serviceOptions[idx - 1];
+                              return ChoiceChip(
+                                label: Text('${srv.label} (${srv.count})'),
+                                selected: state.selectedService == srv.id,
+                                showCheckmark: false,
+                                onSelected: (_) => cubit.selectService(srv.id),
+                              );
+                            },
+                          ),
+                        ),
+                      ],
+                      // Chips de filtros activos
+                      if (state.activeFilterPills.isNotEmpty) ...[
+                        const SizedBox(height: 10),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            ...state.activeFilterPills.map(
+                              (pill) => InputChip(
+                                label: Text(
+                                  pill.label,
+                                  style: const TextStyle(fontSize: 12),
+                                ),
+                                visualDensity: VisualDensity.compact,
+                                onDeleted: () {
+                                  if (pill.key == 'search') {
+                                    _searchCtrl.clear();
+                                  }
+                                  cubit.removeFilter(pill.key);
+                                },
+                              ),
+                            ),
+                            TextButton(
+                              onPressed: () {
+                                _searchCtrl.clear();
+                                cubit.clearFilters();
+                              },
+                              style: TextButton.styleFrom(
+                                visualDensity: VisualDensity.compact,
+                                padding: const EdgeInsets.symmetric(horizontal: 8),
+                              ),
+                              child: const Text('Limpiar todo'),
+                            ),
+                          ],
+                        ),
+                      ],
                       const SizedBox(height: 8),
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           Text(
-                            '${state.filteredProducts.length} productos disponibles',
+                            'Mostrando ${state.visibleProducts.length} de ${state.filteredProducts.length} productos',
                             style: TextStyle(
                               color: context.gpTextSecondary,
-                              fontSize: 13.5,
+                              fontSize: 13,
                               fontWeight: FontWeight.w500,
                             ),
                           ),
-                          Row(
-                            children: [
-                              Text(
-                                'Solo disponibles',
-                                style: TextStyle(
-                                  fontSize: 13.5,
-                                  color: context.gpTextPrimary,
-                                  fontWeight: FontWeight.w500,
-                                ),
-                              ),
-                              Switch(
-                                value: state.onlyAvailable,
-                                onChanged: (v) => context
-                                    .read<CatalogCubit>()
-                                    .toggleOnlyAvailable(v),
-                              ),
-                            ],
+                          Text(
+                            state.sortBy.label,
+                            style: TextStyle(
+                              color: context.gpPrimary,
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
                         ],
                       ),
@@ -435,12 +780,11 @@ class _CatalogScreenState extends State<CatalogScreen> {
                     icon: Icons.inventory_2_outlined,
                     title: 'Sin coincidencias',
                     subtitle:
-                        'Ajusta el texto de búsqueda o la categoría seleccionada.',
+                        'Ajusta el texto de búsqueda o los filtros seleccionados.',
                     actionLabel: 'Limpiar filtros',
                     onAction: () {
                       _searchCtrl.clear();
-                      context.read<CatalogCubit>().updateSearch('');
-                      context.read<CatalogCubit>().selectCategory('Todos');
+                      context.read<CatalogCubit>().clearFilters();
                     },
                   ),
                 );
