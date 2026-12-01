@@ -641,7 +641,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                               ],
                               decoration: const InputDecoration(
                                 labelText: 'Primer nombre *',
-                                hintText: 'Ej. María',
+                                hintText: 'Nombre',
                                 counterText: '',
                               ),
                               validator: (v) =>
@@ -661,7 +661,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                               ],
                               decoration: const InputDecoration(
                                 labelText: 'Segundo nombre (opcional)',
-                                hintText: 'Ej. Fernanda',
+                                hintText: 'Segundo nombre',
                                 counterText: '',
                               ),
                               validator: (v) =>
@@ -685,7 +685,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                               ],
                               decoration: const InputDecoration(
                                 labelText: 'Apellido paterno *',
-                                hintText: 'Ej. González',
+                                hintText: 'Apellido paterno',
                                 counterText: '',
                               ),
                               validator: (v) =>
@@ -705,7 +705,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                               ],
                               decoration: const InputDecoration(
                                 labelText: 'Apellido materno *',
-                                hintText: 'Ej. Hernández',
+                                hintText: 'Apellido materno',
                                 counterText: '',
                               ),
                               validator: (v) =>
@@ -757,7 +757,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                     inputFormatters: [UpperCaseTextInputFormatter()],
                                     decoration: InputDecoration(
                                       labelText: 'CURP *',
-                                      hintText: '18 caracteres',
+                                      hintText: 'Ej. ABCD990101HDFRRL01',
                                       counterText: '',
                                       suffixIcon: _checkingCurp
                                           ? const Padding(
@@ -826,7 +826,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                     inputFormatters: [UpperCaseTextInputFormatter()],
                                     decoration: InputDecoration(
                                       labelText: 'RFC *',
-                                      hintText: '12 o 13 caracteres',
+                                      hintText: 'Ej. ABCD990101XX1',
                                       counterText: '',
                                       suffixIcon: _checkingRfc
                                           ? const Padding(
@@ -918,7 +918,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                               ],
                               decoration: const InputDecoration(
                                 labelText: 'Ocupación *',
-                                hintText: 'Ej. Ingeniero de Software',
+                                hintText: 'Ocupación',
                                 counterText: '',
                               ),
                               validator: (v) =>
@@ -978,7 +978,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                             },
                             decoration: InputDecoration(
                               labelText: 'Código postal *',
-                              hintText: '06600',
+                              hintText: 'Código postal',
                               counterText: '',
                               prefixIcon: const Icon(Icons.location_on_outlined),
                               suffixIcon: _cpLoading
@@ -1146,7 +1146,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                               ],
                               decoration: const InputDecoration(
                                 labelText: 'Colonia *',
-                                hintText: 'Ej. Juárez',
+                                hintText: 'Colonia',
                                 counterText: '',
                               ),
                               validator: (v) => BackendValidators.validateRequiredText(
@@ -1187,7 +1187,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                             ],
                             decoration: const InputDecoration(
                               labelText: 'Calle *',
-                              hintText: 'Ej. Avenida Paseo de la Reforma',
+                              hintText: 'Calle',
                               counterText: '',
                             ),
                             validator: (v) => BackendValidators.validateRequiredText(
@@ -1209,7 +1209,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                   ],
                                   decoration: const InputDecoration(
                                     labelText: 'Núm. exterior *',
-                                    hintText: 'Solo dígitos',
+                                    hintText: 'Número exterior',
                                     counterText: '',
                                   ),
                                   validator: BackendValidators.validateExteriorNumber,
@@ -1226,7 +1226,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                   ],
                                   decoration: const InputDecoration(
                                     labelText: 'Núm. interior (opcional)',
-                                    hintText: 'Solo dígitos',
+                                    hintText: 'Número interior',
                                     counterText: '',
                                   ),
                                   validator: BackendValidators.validateInteriorNumber,
@@ -1257,7 +1257,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                               inputFormatters: const [NoSpacesInputFormatter()],
                               decoration: InputDecoration(
                                 labelText: 'Correo electrónico *',
-                                hintText: 'usuario@gmail.com',
+                                hintText: 'Correo electrónico',
                                 counterText: '',
                                 prefixIcon: const Icon(Icons.email_outlined),
                                 suffixIcon: _checkingEmail
@@ -1299,7 +1299,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                             ],
                             decoration: const InputDecoration(
                               labelText: 'Teléfono móvil (10 dígitos) *',
-                              hintText: '5512345678',
+                              hintText: 'Teléfono móvil',
                               counterText: '',
                               prefixIcon: Icon(Icons.phone_android_rounded),
                             ),

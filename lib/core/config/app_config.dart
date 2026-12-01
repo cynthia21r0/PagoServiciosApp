@@ -8,7 +8,7 @@ class AppConfig {
 
   static const String _definedBaseUrl = String.fromEnvironment(
     'API_BASE_URL',
-    defaultValue: 'https://gestopago-api-qqke.onrender.com',
+    defaultValue: 'https://gestopago-api-wp1y.onrender.com',
   );
 
   static const String postaliaApiUrl = String.fromEnvironment(
