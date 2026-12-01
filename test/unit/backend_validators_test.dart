@@ -34,10 +34,22 @@ void main() {
       expect(BackendValidators.validateInteriorNumber('B2'), isNotNull);
     });
 
-    test('email validation accepts valid emails and rejects invalid ones', () {
-      expect(BackendValidators.validateEmail('ana@correo.com'), isNull);
+    test('email validation accepts only gmail/hotmail/outlook ending in .com, .mx, or .com.mx', () {
+      expect(BackendValidators.validateEmail('ana@gmail.com'), isNull);
+      expect(BackendValidators.validateEmail('ana@hotmail.com'), isNull);
+      expect(BackendValidators.validateEmail('ana@outlook.com'), isNull);
+      expect(BackendValidators.validateEmail('ana@hotmail.mx'), isNull);
+      expect(BackendValidators.validateEmail('ana@outlook.com.mx'), isNull);
+      expect(BackendValidators.validateEmail('ANA@GMAIL.MX'), isNull);
+
       expect(BackendValidators.validateEmail(''), isNotNull);
       expect(BackendValidators.validateEmail('no-es-correo'), isNotNull);
+      expect(BackendValidators.validateEmail('ana @gmail.com'), isNotNull);
+      expect(BackendValidators.validateEmail('ana@gmail.commm'), isNotNull);
+      expect(BackendValidators.validateEmail('ana@hotmail.comm'), isNotNull);
+      expect(BackendValidators.validateEmail('ana@outlook.es'), isNotNull);
+      expect(BackendValidators.validateEmail('ana@yahoo.com'), isNotNull);
+      expect(BackendValidators.validateEmail('ana@correo.com'), isNotNull);
     });
 
     test('register password enforces 8-12 chars with upper, lower, digit, special', () {

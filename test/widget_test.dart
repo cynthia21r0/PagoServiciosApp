@@ -46,22 +46,22 @@ void main() {
 
     await tester.enterText(
       find.byKey(const Key('login_email_field')),
-      'ana@correo.com',
+      'ana@gmail.com',
     );
     await tester.enterText(
       find.byKey(const Key('login_password_field')),
       'Secreta1!',
     );
 
-    when(() => repo.login(email: 'ana@correo.com', password: 'Secreta1!'))
+    when(() => repo.login(email: 'ana@gmail.com', password: 'Secreta1!'))
         .thenAnswer(
       (_) async => const LoginChallenge(
-        email: 'ana@correo.com',
+        email: 'ana@gmail.com',
         preAuthToken: 'pre-token',
         message: '2FA requerido',
         firstTime2fa: false,
         activeSessionElsewhere: false,
-        maskedEmail: 'an•••••@correo.com',
+        maskedEmail: 'an•••••@gmail.com',
       ),
     );
 

@@ -47,8 +47,12 @@ class BackendValidators {
     MonthlyIncomeRange(value: 100001.0, label: 'Más de \$100,000 MXN'),
   ];
 
-  static final RegExp _emailRegex =
+  static final RegExp _emailFormatRegex =
       RegExp(r'^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$');
+  static final RegExp _emailRegex = RegExp(
+    r'^[A-Za-z0-9._%+-]+@(?:gmail|hotmail|outlook)\.(?:com|mx|com\.mx)$',
+    caseSensitive: false,
+  );
   static final RegExp _passwordStrengthRegex =
       RegExp(r'^(?=.*[0-9])(?=.*[a-z])(?=.*[A-Z])(?=.*[@#$%^&+=!._\-*]).*$');
   static final RegExp _phone10Regex = RegExp(r'^[1-9]\d{9}$');
@@ -136,7 +140,15 @@ class BackendValidators {
   static String? validateEmail(String? value) {
     final v = value?.trim() ?? '';
     if (v.isEmpty) return 'El correo electrónico es obligatorio';
-    if (!_emailRegex.hasMatch(v)) return 'Formato de correo inválido';
+    if (RegExp(r'\s').hasMatch(v)) {
+      return 'El correo electrónico no puede contener espacios';
+    }
+    if (!_emailFormatRegex.hasMatch(v)) {
+      return 'Formato de correo electrónico inválido';
+    }
+    if (!_emailRegex.hasMatch(v)) {
+      return 'Solo se permiten correos Gmail, Hotmail u Outlook terminados en .com, .mx o .com.mx';
+    }
     return null;
   }
 

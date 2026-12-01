@@ -150,7 +150,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                 inputFormatters: const [NoSpacesInputFormatter()],
                                 decoration: const InputDecoration(
                                   labelText: 'Correo electrónico *',
-                                  hintText: 'usuario@correo.com',
+                                  hintText: 'usuario@gmail.com',
                                   counterText: '',
                                   prefixIcon: Icon(Icons.email_outlined),
                                 ),

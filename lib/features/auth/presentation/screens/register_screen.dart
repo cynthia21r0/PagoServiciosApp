@@ -997,7 +997,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                               inputFormatters: const [NoSpacesInputFormatter()],
                               decoration: InputDecoration(
                                 labelText: 'Correo electrónico *',
-                                hintText: 'usuario@correo.com',
+                                hintText: 'usuario@gmail.com',
                                 counterText: '',
                                 prefixIcon: const Icon(Icons.email_outlined),
                                 suffixIcon: _checkingEmail
