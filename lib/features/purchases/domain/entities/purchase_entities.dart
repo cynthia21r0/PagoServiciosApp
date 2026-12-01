@@ -113,11 +113,15 @@ class TransactionTicket extends Equatable {
     this.idTransaccionProveedor,
     required this.servicio,
     required this.producto,
+    this.urlLogo,
     required this.referenciaOTelefono,
     required this.monto,
+    this.saldoDisponible,
     required this.numeroCuenta,
     this.fechaOperacion,
     required this.estatus,
+    this.mensaje,
+    this.codigoRespuesta,
     this.leyenda,
     required this.emisor,
   });
@@ -129,13 +133,27 @@ class TransactionTicket extends Equatable {
   final String? idTransaccionProveedor;
   final String servicio;
   final String producto;
+  final String? urlLogo;
   final String referenciaOTelefono;
   final double monto;
+  final double? saldoDisponible;
   final String numeroCuenta;
   final DateTime? fechaOperacion;
   final String estatus;
+  final String? mensaje;
+  final String? codigoRespuesta;
   final String? leyenda;
   final String emisor;
+
+  String? resolvedLogoUrl(String apiBaseUrl) {
+    final raw = urlLogo?.trim() ?? '';
+    if (raw.isEmpty) return null;
+    if (raw.startsWith('http://') || raw.startsWith('https://')) {
+      return raw;
+    }
+    final path = raw.startsWith('/') ? raw : '/$raw';
+    return '$apiBaseUrl$path';
+  }
 
   factory TransactionTicket.fromJson(Map<String, dynamic> json) => TransactionTicket(
         titulo: json['titulo']?.toString() ?? 'Comprobante de Operación',
@@ -145,17 +163,21 @@ class TransactionTicket extends Equatable {
         idTransaccionProveedor: json['idTransaccionProveedor']?.toString(),
         servicio: json['servicio']?.toString() ?? '',
         producto: json['producto']?.toString() ?? '',
+        urlLogo: json['urlLogo']?.toString(),
         referenciaOTelefono: json['referenciaOTelefono']?.toString() ?? '',
         monto: (json['monto'] as num?)?.toDouble() ?? 0.0,
+        saldoDisponible: (json['saldoDisponible'] as num?)?.toDouble(),
         numeroCuenta: json['numeroCuenta']?.toString() ?? '',
         fechaOperacion: json['fechaOperacion'] != null
             ? DateTime.tryParse(json['fechaOperacion'].toString())
             : null,
         estatus: json['estatus']?.toString() ?? '',
+        mensaje: json['mensaje']?.toString(),
+        codigoRespuesta: json['codigoRespuesta']?.toString(),
         leyenda: json['leyenda']?.toString(),
-        emisor: json['emisor']?.toString() ?? 'GestoPago Banco Digital',
+        emisor: json['emisor']?.toString() ?? 'GestoPago',
       );
 
   @override
-  List<Object?> get props => [folio, upc, estatus, monto];
+  List<Object?> get props => [folio, upc, estatus, monto, urlLogo];
 }

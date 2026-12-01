@@ -661,11 +661,13 @@ Future<void> showTicketModal(
   String? rejectionReason,
 }) {
   final normalized = ticket.estatus.trim().toUpperCase();
-  final isSuccess = normalized == 'EXITOSA';
-  final isRejected = normalized == 'RECHAZADA' ||
-      normalized == 'FALLIDA' ||
-      normalized == 'ERROR' ||
-      normalized == 'CANCELADA';
+  final isSuccess =
+      normalized.contains('EXITOS') || normalized.contains('APROBAD');
+  final isRejected = normalized.contains('RECHAZ') ||
+      normalized.contains('FALLID') ||
+      normalized.contains('ERROR') ||
+      normalized.contains('CANCEL');
+  final logoUrl = ticket.resolvedLogoUrl(AppConfig.apiBaseUrl);
 
   return showModalBottomSheet<void>(
     context: context,
@@ -719,6 +721,39 @@ Future<void> showTicketModal(
                   ),
                 ],
               ),
+              if (logoUrl != null) ...[
+                const SizedBox(height: 12),
+                Center(
+                  child: Image.network(
+                    logoUrl,
+                    width: 68,
+                    height: 68,
+                    fit: BoxFit.contain,
+                    frameBuilder: (context, child, frame, wasSync) {
+                      if (frame == null && !wasSync) {
+                        return const SizedBox(width: 68, height: 68);
+                      }
+                      return Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: ctx.gpBorder),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withValues(alpha: 0.06),
+                              blurRadius: 8,
+                              offset: const Offset(0, 2),
+                            ),
+                          ],
+                        ),
+                        child: child,
+                      );
+                    },
+                    errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                  ),
+                ),
+              ],
               const SizedBox(height: 12),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
@@ -758,28 +793,65 @@ Future<void> showTicketModal(
               const SizedBox(height: 12),
               Divider(color: ctx.gpBorder),
               if (ticket.folio > 0) _ticketLine(ctx, 'Folio', '#${ticket.folio}'),
+              if (ticket.mensaje != null && ticket.mensaje!.trim().isNotEmpty)
+                _ticketLine(ctx, 'Mensaje', ticket.mensaje!),
               _ticketLine(ctx, 'Producto', ticket.producto),
               if (ticket.servicio.isNotEmpty)
                 _ticketLine(ctx, 'Servicio', ticket.servicio),
               if (ticket.referenciaOTelefono.isNotEmpty)
                 _ticketLine(ctx, 'Referencia / Teléfono', ticket.referenciaOTelefono),
               _ticketLine(ctx, 'Importe', Formatters.currency(ticket.monto)),
+              if (ticket.saldoDisponible != null)
+                _ticketLine(
+                  ctx,
+                  'Saldo disponible',
+                  Formatters.currency(ticket.saldoDisponible!),
+                ),
               if (ticket.numeroCuenta.isNotEmpty)
                 _ticketLine(ctx, 'Cuenta', ticket.numeroCuenta),
               if (ticket.upc.isNotEmpty) _ticketLine(ctx, 'UPC', ticket.upc),
-              if (ticket.numeroAutorizacion != null)
+              if (ticket.codigoRespuesta != null &&
+                  ticket.codigoRespuesta!.trim().isNotEmpty)
+                _ticketLine(ctx, 'Código de respuesta', ticket.codigoRespuesta!),
+              if (ticket.numeroAutorizacion != null &&
+                  ticket.numeroAutorizacion!.trim().isNotEmpty &&
+                  ticket.numeroAutorizacion != 'N/A')
                 _ticketLine(ctx, 'Autorización', ticket.numeroAutorizacion!),
-              if (ticket.idTransaccionProveedor != null)
+              if (ticket.idTransaccionProveedor != null &&
+                  ticket.idTransaccionProveedor!.trim().isNotEmpty &&
+                  ticket.idTransaccionProveedor != 'N/A')
                 _ticketLine(ctx, 'ID Proveedor', ticket.idTransaccionProveedor!),
               _ticketLine(ctx, 'Fecha', Formatters.dateTime(ticket.fechaOperacion)),
               if (ticket.leyenda != null && ticket.leyenda!.isNotEmpty) ...[
                 const SizedBox(height: 12),
-                Text(
-                  ticket.leyenda!,
-                  style: TextStyle(
-                    color: ctx.gpTextSecondary,
-                    fontSize: 13,
-                    height: 1.4,
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: statusColor.withValues(alpha: 0.08),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: statusColor.withValues(alpha: 0.25)),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Dudas y aclaraciones',
+                        style: TextStyle(
+                          color: statusColor,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 13,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        ticket.leyenda!,
+                        style: TextStyle(
+                          color: ctx.gpTextSecondary,
+                          fontSize: 13,
+                          height: 1.4,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ],
