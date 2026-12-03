@@ -289,6 +289,9 @@ class _PurchaseScreenState extends State<PurchaseScreen> {
                         state.message ?? 'La operación fue rechazada.',
                     codigoProveedor: state.providerCode,
                     referencia: _targetCtrl.text.trim(),
+                    servicio: widget.product.servicio,
+                    leyenda: widget.product.legend,
+                    urlLogo: widget.product.urlLogo,
                   );
               context.read<AccountCubit>().loadAccounts(force: true);
               _openRejectedTicket(state, account);
@@ -465,17 +468,17 @@ class _PurchaseScreenState extends State<PurchaseScreen> {
                                   enabled: !state.isSubmitting,
                                   keyboardType: isPhoneOnly
                                       ? TextInputType.phone
-                                      : TextInputType.text,
-                                  maxLength: isPhoneOnly ? 10 : 30,
-                                  inputFormatters: isPhoneOnly
-                                      ? [FilteringTextInputFormatter.digitsOnly]
-                                      : [
-                                          FilteringTextInputFormatter.allow(
-                                            RegExp(r'[A-Za-z0-9]'),
-                                          ),
-                                        ],
+                                      : TextInputType.number,
+                                  maxLength: 10,
+                                  inputFormatters: [
+                                    FilteringTextInputFormatter.digitsOnly,
+                                    LengthLimitingTextInputFormatter(10),
+                                  ],
                                   decoration: InputDecoration(
                                     labelText: '${widget.product.targetFieldLabel} *',
+                                    helperText: isPhoneOnly
+                                        ? '10 dígitos numéricos'
+                                        : 'Solo números (máximo 10 dígitos)',
                                     counterText: '',
                                     prefixIcon: Icon(
                                       isPhoneOnly
@@ -920,27 +923,13 @@ Future<void> showTicketModal(
                     borderRadius: BorderRadius.circular(12),
                     border: Border.all(color: statusColor.withValues(alpha: 0.25)),
                   ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Dudas y aclaraciones',
-                        style: TextStyle(
-                          color: statusColor,
-                          fontWeight: FontWeight.w700,
-                          fontSize: 13,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        ticket.leyenda!,
-                        style: TextStyle(
-                          color: ctx.gpTextSecondary,
-                          fontSize: 13,
-                          height: 1.4,
-                        ),
-                      ),
-                    ],
+                  child: Text(
+                    ticket.leyenda!,
+                    style: TextStyle(
+                      color: ctx.gpTextSecondary,
+                      fontSize: 13,
+                      height: 1.45,
+                    ),
                   ),
                 ),
               ],

@@ -73,16 +73,21 @@ class _HistoryScreenState extends State<HistoryScreen> {
         upc: item.upc,
         numeroAutorizacion: item.numAutorizacion,
         codigoRespuesta: item.codigoProveedor,
-        servicio: item.producto,
+        servicio: (item.servicio != null && item.servicio!.trim().isNotEmpty)
+            ? item.servicio!
+            : item.producto,
         producto: item.producto,
+        urlLogo: item.urlLogo,
         referenciaOTelefono: item.referencia ?? '',
         monto: item.monto,
         numeroCuenta: acc?.numeroCuenta ?? '',
         fechaOperacion: item.fecha,
         estatus: item.estatus,
-        leyenda: item.isRejected
-            ? 'Operación no aplicada. No se generó cargo a tu cuenta.'
-            : null,
+        leyenda: (item.leyenda != null && item.leyenda!.trim().isNotEmpty)
+            ? item.leyenda!.trim()
+            : (item.isRejected
+                ? 'Operación no aplicada. No se generó cargo a tu cuenta.'
+                : null),
         emisor: 'GestoPago Banco Digital',
       );
 

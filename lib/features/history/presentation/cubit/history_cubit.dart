@@ -175,6 +175,9 @@ class HistoryCubit extends Cubit<HistoryState> {
     required String motivoRechazo,
     String? codigoProveedor,
     String? referencia,
+    String? servicio,
+    String? leyenda,
+    String? urlLogo,
   }) {
     final localItem = HistoryItem(
       folioTransaccion: -DateTime.now().millisecondsSinceEpoch,
@@ -186,6 +189,9 @@ class HistoryCubit extends Cubit<HistoryState> {
       motivoRechazo: motivoRechazo,
       codigoProveedor: codigoProveedor,
       referencia: referencia,
+      servicio: servicio,
+      leyenda: leyenda,
+      urlLogo: urlLogo,
       localOnly: true,
     );
     _localRejectedAttempts.insert(0, localItem);
@@ -226,7 +232,9 @@ class HistoryCubit extends Cubit<HistoryState> {
       if (matchedIdx >= 0) {
         final remote = enrichedBackend[matchedIdx];
         if ((remote.motivoRechazo == null || remote.motivoRechazo!.isEmpty) &&
-            local.motivoRechazo != null) {
+                local.motivoRechazo != null ||
+            (remote.leyenda == null || remote.leyenda!.isEmpty) &&
+                local.leyenda != null) {
           enrichedBackend[matchedIdx] = HistoryItem(
             folioTransaccion: remote.folioTransaccion,
             upc: remote.upc,
@@ -235,9 +243,17 @@ class HistoryCubit extends Cubit<HistoryState> {
             estatus: remote.estatus,
             numAutorizacion: remote.numAutorizacion,
             fecha: remote.fecha,
-            motivoRechazo: local.motivoRechazo,
+            motivoRechazo: (remote.motivoRechazo != null &&
+                    remote.motivoRechazo!.isNotEmpty)
+                ? remote.motivoRechazo
+                : local.motivoRechazo,
             codigoProveedor: remote.codigoProveedor ?? local.codigoProveedor,
             referencia: remote.referencia ?? local.referencia,
+            servicio: remote.servicio ?? local.servicio,
+            leyenda: (remote.leyenda != null && remote.leyenda!.isNotEmpty)
+                ? remote.leyenda
+                : local.leyenda,
+            urlLogo: remote.urlLogo ?? local.urlLogo,
           );
         }
       } else {

@@ -14,6 +14,9 @@ class HistoryItem extends Equatable {
     this.motivoRechazo,
     this.codigoProveedor,
     this.referencia,
+    this.servicio,
+    this.leyenda,
+    this.urlLogo,
     this.localOnly = false,
   });
 
@@ -27,6 +30,9 @@ class HistoryItem extends Equatable {
   final String? motivoRechazo;
   final String? codigoProveedor;
   final String? referencia;
+  final String? servicio;
+  final String? leyenda;
+  final String? urlLogo;
   final bool localOnly;
 
   String get normalizedStatus => estatus.trim().toUpperCase();
@@ -62,6 +68,9 @@ class HistoryItem extends Equatable {
           ?.toString(),
       codigoProveedor: json['codigoProveedor']?.toString(),
       referencia: (json['referencia'] ?? json['telefono'])?.toString(),
+      servicio: json['servicio']?.toString(),
+      leyenda: (json['leyenda'] ?? json['legend'])?.toString(),
+      urlLogo: json['urlLogo']?.toString(),
     );
   }
 

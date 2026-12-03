@@ -90,7 +90,7 @@ class BackendValidators {
     r'^[A-ZÑ&]{3,4}\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])[A-Z0-9]{2}[A0-9]$',
   );
   static final RegExp _accountRegex = RegExp(r'^[A-Za-z0-9-]{1,50}$');
-  static final RegExp _referenceRegex = RegExp(r'^[A-Za-z0-9]{1,30}$');
+  static final RegExp _referenceRegex = RegExp(r'^\d{1,10}$');
   static final RegExp _uuidRegex = RegExp(
     r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
   );
@@ -461,11 +461,14 @@ class BackendValidators {
   }) {
     final v = value?.trim() ?? '';
     if (v.isEmpty) return 'El teléfono o referencia es obligatorio';
-    if (!_referenceRegex.hasMatch(v)) {
-      return 'Solo admite letras y números (máximo 30 caracteres)';
+    if (!_digitsOnlyRegex.hasMatch(v)) {
+      return 'Solo admite números (sin letras ni espacios)';
     }
     if (!isReferencePayment && !isOpenAmount && !RegExp(r'^\d{10}$').hasMatch(v)) {
       return 'El teléfono debe contener exactamente 10 dígitos';
+    }
+    if (!_referenceRegex.hasMatch(v)) {
+      return 'La referencia debe tener máximo 10 dígitos numéricos';
     }
     return null;
   }

@@ -349,9 +349,8 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                                     BackendValidators.validateRegisterPassword,
                               ),
                               FieldChecklist(
-                                showWhenEmpty: false,
-                                isEmpty: _passwordCtrl.text.isEmpty,
-                                requirements: [
+                                visible: _passwordCtrl.text.isNotEmpty,
+                                items: [
                                   ChecklistRequirement(
                                     label: '8 a 12 caracteres',
                                     met: pwStatus.lengthOk,

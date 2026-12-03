@@ -572,12 +572,13 @@ class _CatalogScreenState extends State<CatalogScreen> {
                             child: OutlinedButton.icon(
                               onPressed: _openFiltersSheet,
                               style: OutlinedButton.styleFrom(
+                                minimumSize: const Size(0, 52),
                                 padding: const EdgeInsets.symmetric(
-                                  horizontal: 12,
-                                  vertical: 14,
+                                  horizontal: 14,
+                                  vertical: 12,
                                 ),
                                 shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(14),
+                                  borderRadius: BorderRadius.circular(12),
                                 ),
                               ),
                               icon: const Icon(Icons.tune_rounded, size: 19),

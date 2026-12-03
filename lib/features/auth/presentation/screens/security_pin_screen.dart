@@ -264,131 +264,20 @@ class _SecurityPinScreenState extends State<SecurityPinScreen> {
   }
 
   Future<void> _openRevealPinDialog() async {
-    final passCtrl = TextEditingController();
-    var obscure = true;
-    var loading = false;
-    String? dialogError;
     final authCubit = context.read<AuthCubit>();
+    final resultPin = await showDialog<String>(
+      context: context,
+      builder: (_) => _RevealPinDialog(authCubit: authCubit),
+    );
 
-    try {
-      final resultPin = await showDialog<String>(
-        context: context,
-        builder: (dialogCtx) => StatefulBuilder(
-          builder: (ctx, setDialogState) => AlertDialog(
-            backgroundColor: ctx.gpCard,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(18),
-              side: BorderSide(color: ctx.gpBorder),
-            ),
-            title: Text(
-              'Confirmar identidad',
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.w800,
-                color: ctx.gpTextPrimary,
-              ),
-            ),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  'Ingresa tu contraseña de acceso para consultar tu NIP transaccional de 4 dígitos.',
-                  style: TextStyle(
-                    fontSize: 13.5,
-                    color: ctx.gpTextSecondary,
-                    height: 1.4,
-                  ),
-                ),
-                const SizedBox(height: 14),
-                if (dialogError != null) ...[
-                  FeedbackBanner(message: dialogError!),
-                  const SizedBox(height: 12),
-                ],
-                TextField(
-                  controller: passCtrl,
-                  obscureText: obscure,
-                  maxLength: 30,
-                  decoration: InputDecoration(
-                    labelText: 'Contraseña de acceso *',
-                    counterText: '',
-                    prefixIcon: const Icon(Icons.lock_outline_rounded),
-                    suffixIcon: IconButton(
-                      icon: Icon(
-                        obscure
-                            ? Icons.visibility_outlined
-                            : Icons.visibility_off_outlined,
-                      ),
-                      onPressed: () => setDialogState(() => obscure = !obscure),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            actions: [
-              TextButton(
-                onPressed: loading ? null : () => Navigator.of(ctx).pop(),
-                child: const Text('Cancelar'),
-              ),
-              FilledButton(
-                onPressed: loading
-                    ? null
-                    : () async {
-                        final pass = passCtrl.text.trim();
-                        if (pass.isEmpty) {
-                          setDialogState(
-                            () => dialogError = 'Ingresa tu contraseña de acceso.',
-                          );
-                          return;
-                        }
-                        setDialogState(() {
-                          loading = true;
-                          dialogError = null;
-                        });
-                        try {
-                          final nip = await authCubit.revealPin(pass);
-                          if (ctx.mounted) {
-                            Navigator.of(ctx).pop(nip);
-                          }
-                        } on AppException catch (e) {
-                          setDialogState(() {
-                            loading = false;
-                            dialogError = e.message;
-                          });
-                        } catch (_) {
-                          setDialogState(() {
-                            loading = false;
-                            dialogError = 'No se pudo consultar tu NIP.';
-                          });
-                        }
-                      },
-                child: loading
-                    ? const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: Colors.white,
-                        ),
-                      )
-                    : const Text('Mostrar NIP'),
-              ),
-            ],
-          ),
-        ),
+    if (resultPin != null && mounted) {
+      setState(() => _revealedPin = resultPin);
+      _startRevealCountdown();
+      AppAlerts.toast(
+        context,
+        message: 'NIP visible durante 30 segundos',
+        kind: AlertKind.success,
       );
-
-      if (resultPin != null && mounted) {
-        setState(() => _revealedPin = resultPin);
-        _startRevealCountdown();
-        AppAlerts.toast(
-          context,
-          message: 'NIP visible durante 30 segundos',
-          kind: AlertKind.success,
-        );
-      }
-    } finally {
-      passCtrl.dispose();
     }
   }
 
@@ -869,6 +758,139 @@ class _SecurityPinScreenState extends State<SecurityPinScreen> {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _RevealPinDialog extends StatefulWidget {
+  const _RevealPinDialog({required this.authCubit});
+
+  final AuthCubit authCubit;
+
+  @override
+  State<_RevealPinDialog> createState() => _RevealPinDialogState();
+}
+
+class _RevealPinDialogState extends State<_RevealPinDialog> {
+  final _passCtrl = TextEditingController();
+  bool _obscure = true;
+  bool _loading = false;
+  String? _dialogError;
+
+  @override
+  void dispose() {
+    _passCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    final pass = _passCtrl.text.trim();
+    if (_passCtrl.text != pass) {
+      _passCtrl.text = pass;
+    }
+    if (pass.isEmpty) {
+      setState(() => _dialogError = 'Ingresa tu contraseña de acceso.');
+      return;
+    }
+    setState(() {
+      _loading = true;
+      _dialogError = null;
+    });
+    try {
+      final nip = await widget.authCubit.revealPin(pass);
+      if (mounted) {
+        Navigator.of(context).pop(nip);
+      }
+    } on AppException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _dialogError = e.message;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _dialogError = 'No se pudo consultar tu NIP.';
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      backgroundColor: context.gpCard,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(18),
+        side: BorderSide(color: context.gpBorder),
+      ),
+      title: Text(
+        'Confirmar identidad',
+        style: TextStyle(
+          fontSize: 18,
+          fontWeight: FontWeight.w800,
+          color: context.gpTextPrimary,
+        ),
+      ),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            'Ingresa tu contraseña de acceso para consultar tu NIP transaccional de 4 dígitos.',
+            style: TextStyle(
+              fontSize: 13.5,
+              color: context.gpTextSecondary,
+              height: 1.4,
+            ),
+          ),
+          const SizedBox(height: 14),
+          if (_dialogError != null) ...[
+            FeedbackBanner(message: _dialogError!),
+            const SizedBox(height: 12),
+          ],
+          TextField(
+            controller: _passCtrl,
+            obscureText: _obscure,
+            autocorrect: false,
+            maxLength: 30,
+            inputFormatters: const [NoSpacesInputFormatter()],
+            onSubmitted: (_) => _loading ? null : _submit(),
+            decoration: InputDecoration(
+              labelText: 'Contraseña de acceso *',
+              counterText: '',
+              prefixIcon: const Icon(Icons.lock_outline_rounded),
+              suffixIcon: IconButton(
+                icon: Icon(
+                  _obscure
+                      ? Icons.visibility_outlined
+                      : Icons.visibility_off_outlined,
+                ),
+                onPressed: () => setState(() => _obscure = !_obscure),
+              ),
+            ),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: _loading ? null : () => Navigator.of(context).pop(),
+          child: const Text('Cancelar'),
+        ),
+        FilledButton(
+          onPressed: _loading ? null : _submit,
+          child: _loading
+              ? const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: Colors.white,
+                  ),
+                )
+              : const Text('Mostrar NIP'),
+        ),
+      ],
     );
   }
 }

@@ -115,7 +115,7 @@ void main() {
       expect(BackendValidators.validateOpenAmount('25.555'), isNotNull);
     });
 
-    test('target validation distinguishes 10-digit recharge vs alphanumeric reference',
+    test('target validation enforces numeric-only up to 10 digits for references and 10 digits for recharges',
         () {
       expect(
         BackendValidators.validateTargetReferenceOrPhone(
@@ -135,11 +135,27 @@ void main() {
       );
       expect(
         BackendValidators.validateTargetReferenceOrPhone(
-          value: 'REF123ABC',
+          value: '1234567890',
           isReferencePayment: true,
           isOpenAmount: false,
         ),
         isNull,
+      );
+      expect(
+        BackendValidators.validateTargetReferenceOrPhone(
+          value: 'REF123ABC',
+          isReferencePayment: true,
+          isOpenAmount: false,
+        ),
+        isNotNull,
+      );
+      expect(
+        BackendValidators.validateTargetReferenceOrPhone(
+          value: '12345678901',
+          isReferencePayment: true,
+          isOpenAmount: false,
+        ),
+        isNotNull,
       );
     });
 

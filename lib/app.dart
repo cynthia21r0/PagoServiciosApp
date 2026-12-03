@@ -119,7 +119,6 @@ class _GestoPagoAppState extends State<GestoPagoApp>
         widget.historyCubitOverride ?? HistoryCubit(GetHistoryUseCase(historyRepo));
 
     dioClient.setSessionExpiredCallback((reason) {
-      _dismissOpenModals();
       _resetUserSessionCaches();
       _authCubit.handleSessionExpired(reason);
     });
@@ -217,9 +216,12 @@ class _GestoPagoAppState extends State<GestoPagoApp>
   }
 
   void _dismissOpenModals() {
-    final nav = _rootNavigatorKey.currentState;
-    if (nav == null) return;
-    nav.popUntil((route) => route is! PopupRoute);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final nav = _rootNavigatorKey.currentState;
+      if (nav == null || !nav.mounted) return;
+      nav.popUntil((route) => route is! PopupRoute || !route.isActive);
+    });
   }
 
   void _resetUserSessionCaches() {
